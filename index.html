@@ -1,0 +1,1276 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<base target="_top">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<title>Inventario por Laboratorio</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+<style>
+  :root{--v:#0b5d3b;--v2:#14894f;--r:#b02a37;--a:#d98c00;--g:#f2f4f3;--t:#1d2421;--m:#6b7570}
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--g);color:var(--t);font-size:16px}
+  header{background:var(--v);color:#fff;padding:12px 16px;position:sticky;top:0;z-index:5}
+  header h1{margin:0;font-size:18px;letter-spacing:.5px}
+  header .sub{font-size:13px;opacity:.85;margin-top:2px}
+  main{padding:12px;max-width:900px;margin:0 auto}
+  .vista{display:none}.vista.on{display:block}
+  .card{background:#fff;border-radius:12px;padding:14px;margin-bottom:12px;box-shadow:0 1px 3px rgba(0,0,0,.08)}
+  button,.btn{border:0;border-radius:10px;padding:14px 16px;font-size:16px;font-weight:600;cursor:pointer;background:var(--v);color:#fff;text-decoration:none;display:inline-block;text-align:center}
+  button.sec,.btn.sec{background:#e3e8e5;color:var(--t)}
+  button.rojo{background:var(--r)}button.amb{background:var(--a)}
+  button:disabled{opacity:.5}
+  .full{width:100%;display:block;margin:8px 0}
+  .fila{display:flex;gap:8px;align-items:center}.fila>*{flex:1}
+  input,select{font-size:18px;padding:12px;border:2px solid #cfd6d2;border-radius:10px;width:100%;background:#fff}
+  input:focus{outline:none;border-color:var(--v2)}
+  #codigo{font-size:22px;font-weight:600;letter-spacing:1px}
+  .muted{color:var(--m);font-size:13px}
+  .big{font-size:34px;font-weight:800}
+  .badge{display:inline-block;padding:3px 8px;border-radius:6px;font-size:12px;font-weight:700;background:#e3e8e5}
+  .badge.ok{background:#d1e7dd;color:#0f5132}.badge.no{background:#f8d7da;color:#842029}.badge.warn{background:#fff3cd;color:#7a5a00}
+  .qty{display:flex;gap:8px;align-items:center;margin:10px 0}
+  .qty button{width:64px;font-size:26px;padding:8px}
+  .qty input{text-align:center;font-size:30px;font-weight:800}
+  .lista .it{display:flex;justify-content:space-between;align-items:center;padding:10px 4px;border-bottom:1px solid #eef1ef;gap:8px}
+  .lista .it:last-child{border-bottom:0}
+  .lista .it .x{background:#f8d7da;color:#842029;padding:6px 12px;font-size:14px}
+  .res{padding:12px;border:1px solid #e3e8e5;border-radius:10px;margin:6px 0;cursor:pointer;background:#fafbfa}
+  .tiles{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}
+  .tile{background:#fff;border-radius:12px;padding:12px;box-shadow:0 1px 3px rgba(0,0,0,.08)}
+  .tile b{display:block;font-size:24px}
+  @media(min-width:700px){.tiles{grid-template-columns:repeat(4,1fr)}}
+  .chips{display:flex;gap:6px;flex-wrap:wrap;margin:10px 0}
+  .chip{padding:8px 12px;border-radius:20px;background:#e3e8e5;font-size:14px;font-weight:600;cursor:pointer}
+  .chip.on{background:var(--v);color:#fff}
+  table{width:100%;border-collapse:collapse;font-size:14px;background:#fff}
+  th,td{padding:8px 6px;border-bottom:1px solid #eef1ef;text-align:left}
+  th{background:#f6f8f7;position:sticky;top:58px}
+  td.n,th.n{text-align:right}
+  .neg{color:var(--r);font-weight:700}.pos{color:var(--v2);font-weight:700}
+  #toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:#222;color:#fff;padding:12px 18px;border-radius:10px;display:none;z-index:20;max-width:90%}
+  .bar{height:12px;background:#e3e8e5;border-radius:7px;overflow:hidden;margin:6px 0}
+  .bar>i{display:block;height:100%;background:var(--v2);border-radius:7px}
+  .bar.big{height:20px}
+  .pct{font-size:44px;font-weight:800;color:var(--v)}
+  .grid{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}
+  @media(min-width:700px){.grid{grid-template-columns:repeat(4,1fr)}}
+  .pc{background:#fff;border-radius:12px;padding:8px;box-shadow:0 1px 3px rgba(0,0,0,.08);cursor:pointer;font-size:13px}
+  .pc .ph{height:96px;display:flex;align-items:center;justify-content:center;background:#f6f8f7;border-radius:8px;font-size:30px;overflow:hidden}
+  .pc .ph img{max-height:96px;max-width:100%}
+  .pc b{display:block;margin-top:6px;font-size:13px;line-height:1.25}
+  .usr{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}
+  #plano-modal{display:none;position:fixed;inset:0;background:#1d2421;z-index:30}
+  #plano-scroll{position:absolute;top:64px;bottom:0;left:0;right:0;overflow:auto;-webkit-overflow-scrolling:touch}
+  .foto{display:flex;justify-content:center;margin:8px 0}
+  .foto img{max-height:150px;max-width:100%;border-radius:10px;background:#fff}
+  #reader{width:100%;border-radius:12px;overflow:hidden;margin-bottom:8px}
+  .flash-ok{animation:fok .6s}.flash-no{animation:fno .6s}
+  @keyframes fok{from{background:#c9f2d9}to{background:#fff}}@keyframes fno{from{background:#f8c9cf}to{background:#fff}}
+  .sync{font-size:12px;padding:3px 8px;border-radius:6px;background:rgba(255,255,255,.2)}
+  .toggle{display:flex;align-items:center;gap:8px;font-size:15px}
+  .toggle input{width:22px;height:22px}
+</style>
+</head>
+<body>
+<header>
+  <div class="fila" style="align-items:flex-start">
+    <div style="flex:3"><h1 id="titulo">INVENTARIO POR LABORATORIO</h1><div class="sub" id="subtitulo"></div></div>
+    <div style="flex:1;text-align:right"><span class="sync" id="sync"></span></div>
+  </div>
+</header>
+<main>
+
+<!-- ============ CONFIG ============ -->
+<section class="vista" id="v-config">
+  <div class="card">
+    <h3 style="margin-top:0">Configuración de este equipo</h3>
+    <div id="cfg-url-box">
+      <label class="muted">URL de la app web (termina en /exec)</label>
+      <input id="cfg-url" placeholder="https://script.google.com/macros/s/.../exec">
+      <br><br>
+    </div>
+    <button class="full" onclick="guardarConfig()">Guardar</button>
+    <button class="sec full" onclick="irLogin()">Volver</button>
+  </div>
+</section>
+
+<!-- ============ INGRESO ============ -->
+<section class="vista" id="v-login">
+  <div class="card">
+    <h3 style="margin-top:0">👤 ¿Quién está contando?</h3>
+    <div id="login-usuarios" class="usr"></div>
+    <div id="login-nombre-box" style="display:none;margin-top:10px">
+      <label class="muted">Tu nombre</label><input id="login-nombre" autocomplete="off">
+    </div>
+    <div style="margin-top:12px"><label class="muted" id="login-pin-lbl">Tu código de operario</label>
+      <input id="login-pin" type="password" inputmode="numeric" autocomplete="off" onkeydown="if(event.key==='Enter')entrar()"></div>
+    <button class="full" onclick="entrar()">Entrar</button>
+    <p class="muted" id="login-ayuda"></p>
+  </div>
+  <button class="sec full" onclick="show('config')">⚙️ Avanzado</button>
+</section>
+
+<!-- ============ INICIO ============ -->
+<section class="vista" id="v-inicio">
+  <div class="card" id="avance-card"><span class="muted">Cargando avance de la farmacia…</span></div>
+  <button class="full" style="font-size:18px;padding:18px" onclick="abrir('GENERAL')">📦 CONTAR POR MUEBLE (todos los laboratorios)</button>
+  <div class="card" id="ctrl-card" style="display:none;border:2px solid #842029"></div>
+  <h3>Inventarios en curso</h3>
+  <div id="abiertos" class="card lista"><span class="muted">Cargando…</span></div>
+  <div class="card">
+    <div class="muted" style="margin-bottom:6px">Cargar archivos (desde el PC/Mac)</div>
+    <button class="full" onclick="document.getElementById('archivo').click()">📁 Maestro: completo de la farmacia o de un laboratorio</button>
+    <button class="sec full" onclick="document.getElementById('archivo').click()">🏷️ Base de códigos de barra (Validador de canje)</button>
+    <div id="infostock" class="muted"></div>
+    <div id="infobase" class="muted"></div>
+    <div id="inforesp" class="muted"></div>
+    <input type="file" id="archivo" accept=".xls,.xlsx,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" style="display:none" onchange="leerArchivo(this)">
+    <div id="preview"></div>
+  </div>
+  <h3>Cerrados</h3>
+  <div id="cerrados" class="card lista"><span class="muted">—</span></div>
+  <div class="fila"><button class="sec" onclick="verPlano()">🗺️ Plano</button>
+    <button class="sec" id="btn-operarios" style="display:none" onclick="verOperarios()">👥 Operarios</button>
+    <button class="sec" onclick="salir()">🚪 Salir</button></div>
+  <p class="muted" id="versiones" style="text-align:center"></p>
+</section>
+
+<!-- ============ CONTEO ============ -->
+<section class="vista" id="v-conteo">
+  <div class="card" id="lugar-card">
+    <div class="fila">
+      <div style="flex:3"><div class="muted">📍 Mueble donde estás contando</div><b id="lugar-txt" style="font-size:18px">— elige el mueble —</b></div>
+      <button class="sec" style="flex:1" onclick="elegirLugar()">Cambiar mueble</button>
+      <button class="sec" style="flex:0 0 56px" onclick="verPlano()" title="Plano">🗺️</button>
+    </div>
+    <div id="lugar-sel"></div>
+  </div>
+  <div class="card">
+    <div class="fila">
+      <div><div class="muted">Contados (con stock)</div><b id="prog-p" style="font-size:22px">0/0</b></div>
+      <div><div class="muted">Unidades</div><b id="prog-u" style="font-size:22px">0</b></div>
+    </div>
+    <div class="bar"><i id="prog-bar" style="width:0%"></i></div>
+    <div class="muted" id="prog-txt"></div>
+  </div>
+  <div class="card">
+    <form onsubmit="event.preventDefault();procesar(document.getElementById('codigo').value)">
+      <div class="fila">
+        <input id="codigo" placeholder="Código de barra, SKU o nombre" autocomplete="off" style="flex:4">
+        <button type="submit" style="flex:1">🔍</button>
+      </div>
+    </form>
+    <div id="reader" style="display:none"></div>
+    <div id="reader-file" style="display:none"></div>
+    <div class="fila" style="margin-top:8px">
+      <button class="sec" id="btn-cam" onclick="toggleCam()">📷 Cámara en vivo</button>
+      <button class="sec" onclick="document.getElementById('foto').click()">📸 Foto del código</button>
+    </div>
+    <input type="file" id="foto" accept="image/*" capture="environment" style="display:none" onchange="leerFoto(this)">
+    <div class="fila" style="margin-top:10px">
+      <label class="toggle"><input type="checkbox" id="t-rapido" onchange="setOpt('rapido',this.checked)"> Modo rápido (+1 por lectura)</label>
+      <label class="toggle"><input type="checkbox" id="t-ciego" onchange="setOpt('ciego',this.checked)"> Conteo ciego</label>
+    </div>
+  </div>
+
+  <div id="panel"></div>
+
+  <div class="card">
+    <div class="fila"><b>Últimos registros</b><span class="muted" style="text-align:right">✕ = anular</span></div>
+    <div id="recientes" class="lista"></div>
+  </div>
+
+  <div class="fila">
+    <button class="sec" onclick="irInicio()">⬅ Inicio</button>
+    <button class="sec" onclick="S.general ? verAvance() : verFaltan()" id="btn-faltan">📋 Faltan</button>
+    <button class="amb" onclick="verDif()" id="btn-dif">📊 Diferencias</button>
+  </div>
+</section>
+
+<!-- ============ DIFERENCIAS ============ -->
+<section class="vista" id="v-dif">
+  <div class="tiles" id="tiles"></div>
+  <div class="chips" id="chips"></div>
+  <div class="card" style="padding:0;overflow:auto"><table id="tabla"></table></div>
+  <p class="muted" style="font-size:12px;margin:4px 2px">* Sis = stock sistema al momento de contar. Si subiste un stock más nuevo, la diferencia no cambia; 🔄 muestra lo que se movió después.</p>
+  <div class="fila">
+    <button class="sec" onclick="volverConteo()">⬅ Seguir contando</button>
+    <button class="sec" onclick="exportarXLSX()">⬇️ Excel</button>
+  </div>
+  <button class="rojo full" id="btn-cerrar" onclick="cerrarInv()">🔒 CERRAR INVENTARIO Y GENERAR HOJA DE DIFERENCIAS</button>
+  <div id="cierre"></div>
+</section>
+
+<!-- ============ AVANCE POR LABORATORIO ============ -->
+<section class="vista" id="v-avance">
+  <div class="tiles" id="av-tiles"></div>
+  <div class="card" style="margin-top:10px">
+    <input id="av-q" placeholder="Buscar laboratorio (nombre o código)" oninput="pintarAvance()">
+    <div class="chips" id="av-chips"></div>
+    <div id="av-lista" class="lista"></div>
+  </div>
+  <button class="sec full" onclick="irInicio()">⬅ Inicio</button>
+</section>
+
+<!-- ============ FALTAN POR CONTAR ============ -->
+<section class="vista" id="v-faltan">
+  <div class="card" id="ft-head"></div>
+  <div class="chips" id="ft-chips"></div>
+  <div class="grid" id="ft-grid"></div>
+  <div class="fila" style="margin-top:12px">
+    <button class="sec" onclick="volverConteo()">⬅ Seguir contando</button>
+    <button class="sec" onclick="verPlano()">🗺️ Plano</button>
+  </div>
+</section>
+
+<!-- ============ OPERARIOS ============ -->
+<section class="vista" id="v-operarios">
+  <div class="card">
+    <h3 style="margin-top:0">👥 Operarios de la farmacia</h3>
+    <div id="op-lista" class="lista"></div>
+  </div>
+  <div class="card">
+    <b>Agregar operario o cambiar su código</b>
+    <div class="fila" style="margin-top:8px"><input id="op-nombre" placeholder="Nombre"><input id="op-pin" placeholder="Código (4-6 números)" inputmode="numeric"></div>
+    <div class="fila" style="margin-top:8px"><select id="op-rol"><option value="operario">Operario</option><option value="admin">Administrador</option></select>
+      <button onclick="guardarOperario()">Guardar</button></div>
+    <p class="muted">El registro de ingresos queda en la pestaña <b>Accesos</b> de la planilla.</p>
+  </div>
+  <button class="sec full" onclick="irInicio()">⬅ Inicio</button>
+</section>
+
+</main>
+<div id="plano-modal">
+  <div class="fila" style="position:absolute;top:8px;left:8px;right:8px">
+    <b style="color:#fff;flex:1">🗺️ Plano Local 1088</b>
+    <button class="sec" style="flex:0 0 56px" onclick="zoomPlano(-1)">−</button><button class="sec" style="flex:0 0 56px" onclick="zoomPlano(1)">+</button>
+    <button class="rojo" style="flex:0 0 56px" onclick="cerrarPlano()">✕</button>
+  </div>
+  <div id="plano-scroll"><img id="plano-img" alt="Plano" style="width:100%;max-width:none;background:#fff;display:block"></div>
+</div>
+<div id="toast"></div>
+
+<script>
+// Si alojas este mismo archivo fuera de Google (Netlify, GitHub Pages) para tener cámara en vivo,
+// puedes dejar aquí la URL /exec o escribirla en la pantalla de configuración.
+const APP_VERSION = '2026-12-05j';
+const API_URL_DEFAULT = 'https://script.google.com/macros/s/AKfycbw7Y3pu2TLYSuIE4_YFzgK6nmKO8RQVVMMq1TaYM-UpfzIM_kQZsyVJPFv2mkEYvS952Q/exec';
+
+// ======================= ESTADO =======================
+const IN_GAS = !!(window.google && google.script && google.script.run);
+const TACTIL = window.matchMedia && matchMedia('(pointer:coarse)').matches;
+// En tablet/celular solo se enfoca un campo (y aparece el teclado) si el código se escribió a mano
+const enfocar = (id, sel) => { if (TACTIL && S.origen !== 'teclado') return; const e = $(id); if (e) { e.focus(); if (sel) e.select(); } };
+const S = {
+  inv:null, prods:[], byCod:{}, barras:{}, stockSuma:['vendible','reserva','ecom'],
+  srvTot:{}, srvRec:[], cola:[], enviando:false, seq:0,
+  actual:null, filtro:'dif', difs:[], cam:null, camOn:false, ultimo:{c:'',t:0}, timer:null,
+  clave:'', disp:'', apiUrl:'', rapido:false, ciego:true
+};
+const LS = {
+  get(k,d){ try{ const v=localStorage.getItem('inv_'+k); return v==null?d:JSON.parse(v);}catch(e){return d;} },
+  set(k,v){ try{ localStorage.setItem('inv_'+k, JSON.stringify(v)); }catch(e){} }
+};
+const $ = id => document.getElementById(id);
+const esc = s => String(s==null?'':s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmtN = n => Number(n||0).toLocaleString('es-CL');
+const fmt$ = n => (n<0?'-$':'$') + Math.abs(Math.round(n||0)).toLocaleString('es-CL');
+const norm = s => String(s||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'');
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2,8);
+
+function toast(msg, ms){ const t=$('toast'); t.textContent=msg; t.style.display='block'; clearTimeout(t._h); t._h=setTimeout(()=>t.style.display='none', ms||2500); }
+function show(v){ document.querySelectorAll('.vista').forEach(e=>e.classList.remove('on')); $('v-'+v).classList.add('on'); window.scrollTo(0,0); if(v==='config') cargarConfigForm(); }
+function header(t, s){ $('titulo').textContent=t; $('subtitulo').textContent=s||''; }
+
+function beep(ok){
+  try{ const a=new (window.AudioContext||window.webkitAudioContext)(); const o=a.createOscillator(); const g=a.createGain();
+    o.frequency.value = ok?1250:300; o.connect(g); g.connect(a.destination); g.gain.value=.15; o.start(); setTimeout(()=>{o.stop();a.close();}, ok?120:350);}catch(e){}
+  try{ navigator.vibrate && navigator.vibrate(ok?60:[80,60,80]); }catch(e){}
+}
+
+// ======================= API =======================
+function api(fn, ...args){
+  const req = {fn, args, token: S.user ? S.user.token : ''};
+  const p = IN_GAS ? new Promise((res,rej)=>google.script.run
+    .withSuccessHandler(r => r && r.error ? rej(new Error(r.error)) : res(r && r.data))
+    .withFailureHandler(e => rej(e instanceof Error ? e : new Error(String(e))))
+    .api(req))
+    : fetch(S.apiUrl, {method:'POST', body:JSON.stringify(req)})
+      .then(r => r.json()).then(r => { if (r.error) throw new Error(r.error); return r.data; });
+  return p.catch(e => { if (/^SESION/.test(e.message)) sesionExpirada(); throw e; });
+}
+
+// ======================= CONFIG =======================
+function cargarConfigForm(){
+  $('cfg-url-box').style.display = IN_GAS ? 'none' : 'block';
+  $('cfg-url').value = S.apiUrl;
+  header('INVENTARIO POR LABORATORIO','Configuración avanzada');
+}
+async function guardarConfig(){
+  const u = $('cfg-url').value.trim() || API_URL_DEFAULT; const prev = S.apiUrl; S.apiUrl = u;
+  try { await api('ping'); } catch(e){ S.apiUrl = prev; return toast('No se pudo conectar: '+e.message, 4000); }
+  LS.set('apiUrl', u === API_URL_DEFAULT ? null : u); irLogin();
+}
+
+// ======================= OPERARIOS / SESIÓN =======================
+const EQUIPO = (/android/i.test(navigator.userAgent) ? 'Android' : /iphone|ipad/i.test(navigator.userAgent) ? 'iPhone/iPad' : /mac/i.test(navigator.userAgent) ? 'Mac' : 'PC') + (TACTIL ? ' táctil' : '');
+function sesionValida(){ return S.user && S.user.token && S.user.expira > Date.now(); }
+function sesionExpirada(){ if (!S.user) return; S.user = null; LS.set('sesion', null); toast('Tu sesión terminó. Ingresa de nuevo.', 4000); irLogin(); }
+async function irLogin(){
+  pararTimer(); await stopCam(); S.inv = null;
+  header('INVENTARIO POR LABORATORIO', 'Local 1088'); setSync(''); show('login');
+  $('login-pin').value = '';
+  let ops = [];
+  try { ops = await api('operarios'); } catch(e){ toast('No se pudo conectar: '+e.message, 5000); }
+  S.ops = ops; S.loginNombre = LS.get('ultimoNombre', '');
+  if (!ops.length) {
+    $('login-usuarios').innerHTML = '';
+    $('login-nombre-box').style.display = 'block'; $('login-nombre').value = S.loginNombre;
+    $('login-pin-lbl').textContent = 'Clave maestra';
+    $('login-ayuda').textContent = 'Primer ingreso: escribe tu nombre y la clave maestra (la de Code.gs). Luego crea a los operarios en 👥 Operarios.';
+  } else {
+    $('login-nombre-box').style.display = 'none'; $('login-pin-lbl').textContent = 'Tu código de operario';
+    $('login-ayuda').textContent = '';
+    pintarUsuarios();
+  }
+}
+function pintarUsuarios(){
+  $('login-usuarios').innerHTML = S.ops.map(o => `<button class="${o.nombre===S.loginNombre?'':'sec'}" onclick="S.loginNombre=decodeURIComponent('${encodeURIComponent(o.nombre)}');pintarUsuarios();$('login-pin').focus()">${o.rol==='admin'?'⭐ ':''}${esc(o.nombre)}</button>`).join('')
+    + `<button class="sec" onclick="$('login-nombre-box').style.display='block';S.loginNombre='';pintarUsuarios();$('login-pin-lbl').textContent='Clave maestra'">Otro (administrador)</button>`;
+}
+async function entrar(){
+  const nombre = $('login-nombre-box').style.display === 'block' ? $('login-nombre').value.trim() : S.loginNombre;
+  const pin = $('login-pin').value.trim();
+  if (!nombre) return toast('Elige tu nombre');
+  if (!pin) return toast('Escribe tu PIN');
+  try {
+    const r = await api('login', nombre, pin, EQUIPO);
+    S.user = r; LS.set('sesion', r); LS.set('ultimoNombre', r.nombre); $('login-pin').value = '';
+    toast('Hola, '+r.nombre); irInicio(LS.get('ultimoInv', null));
+  } catch(e){ toast(e.message, 4000); $('login-pin').value=''; }
+}
+function salir(){ S.user = null; LS.set('sesion', null); irLogin(); }
+function setOpt(k,v){ S[k]=v; LS.set(k,v); if(S.actual) renderPanel(); }
+
+// La URL oficial viene con la app (Netlify). Si un equipo quedó con otra URL guardada a mano,
+// se usa la oficial apenas responda; la guardada solo sirve de respaldo si la oficial falla.
+async function elegirServidor(){
+  const guardada = LS.get('apiUrl', null);
+  S.apiUrl = API_URL_DEFAULT;
+  if (!guardada || guardada === API_URL_DEFAULT || IN_GAS) return;
+  try { await api('ping'); LS.set('apiUrl', null); toast('🔄 Servidor actualizado automáticamente en este equipo', 4000); }
+  catch(e){ S.apiUrl = guardada; }
+}
+// Si el servidor ya tiene una versión más nueva que esta pantalla, recarga una vez para traer la app nueva
+function revisarVersion(v){
+  if (v && v > APP_VERSION) {
+    let ya = ''; try { ya = sessionStorage.getItem('recargaVer') || ''; } catch(e){}
+    if (ya !== v) { try { sessionStorage.setItem('recargaVer', v); } catch(e){} location.reload(); return true; }
+  }
+  if (v !== APP_VERSION) toast('⚠️ El servidor tiene otra versión ('+(v||'antigua')+'). Falta publicar Code.gs como versión nueva.', 9000);
+  return false;
+}
+
+async function init(){
+  await elegirServidor();
+  S.rapido = LS.get('rapido', false); S.ciego = LS.get('ciego', true);
+  $('t-rapido').checked = S.rapido; $('t-ciego').checked = S.ciego;
+  if (!IN_GAS && !S.apiUrl) return show('config');
+  api('version').then(revisarVersion)
+    .catch(()=> toast('⚠️ Servidor antiguo o sin conexión. Falta publicar Code.gs como versión nueva.', 9000));
+  S.user = LS.get('sesion', null);
+  if (!sesionValida()) return irLogin();
+  irInicio(LS.get('ultimoInv', null));
+}
+
+// ======================= RESPALDOS =======================
+function pintarRespaldo(){
+  const el = $('inforesp'); if (!el) return;
+  api('infoRespaldo').then(r => {
+    const adm = S.user && S.user.rol === 'admin';
+    el.innerHTML = (r ? `💾 Respaldo en Drive: ${esc(r.fecha)} · ${fmtN(r.registros)} registros de conteo${adm && r.carpeta ? ` · <a href="${esc(r.carpeta)}" target="_blank">ver carpeta</a>` : ''}`
+                      : '💾 Respaldo en Drive: aún no hay respaldos')
+      + (adm ? ` · <a href="#" onclick="respaldarAhora(this);return false">Respaldar ahora</a>` : '');
+  }).catch(()=>{ el.textContent = ''; });
+}
+async function respaldarAhora(a){
+  a.textContent = 'Respaldando… (puede tardar 1 min)';
+  try { const r = await api('respaldar'); toast('💾 Respaldo listo: '+r.nombre, 5000); pintarRespaldo(); }
+  catch(e){ a.textContent = 'Respaldar ahora'; toast('No se pudo respaldar: '+e.message, 6000); }
+}
+
+// ======================= INICIO / MAESTRO =======================
+async function irInicio(abrirId){
+  if (!sesionValida()) return irLogin();
+  pararTimer(); await stopCam(); S.inv=null; S.ctrl=false; document.querySelector('header').style.background='';
+  header('INVENTARIO POR LABORATORIO', '👤 '+S.user.nombre+(S.user.rol==='admin'?' (admin)':'')+(S.user.qf?' · QF':''));
+  $('btn-operarios').style.display = S.user.rol === 'admin' ? '' : 'none';
+  cargarResumen();
+  pintarRespaldo();
+  api('infoStock').then(i => { $('infostock').textContent = i ? `Stock de la farmacia: ${fmtN(i.n)} productos · ${i.fecha} (cargado ${i.cargado} por ${i.por})` : 'Stock de la farmacia: sin cargar (sube el maestro completo)'; }).catch(()=>{});
+  api('version').then(v => { if (v && v > APP_VERSION && revisarVersion(v)) return;
+    $('versiones').textContent = `App ${APP_VERSION} · Servidor ${v} · ${S.apiUrl ? '…'+S.apiUrl.slice(-18) : 'Google'}`; })
+    .catch(()=> $('versiones').textContent = `App ${APP_VERSION} · Servidor ANTIGUO (actualiza la URL /exec)`);
+  setSync(''); show('inicio');
+  try {
+    api('infoBase').then(b => { $('infobase').textContent = b ? `Base de códigos de barra: ${fmtN(b.n)} códigos · cargada ${b.fecha} (${b.archivo})` : 'Base de códigos de barra: sin cargar'; }).catch(()=>{});
+    const lista = await api('listar');
+    pintarCtrlCard(lista.filter(i => /^CTRL-/.test(i.id)));
+    const normal = lista.filter(i => !/^CTRL-/.test(i.id));
+    const ab = normal.filter(i=>i.estado==='Abierto'), ce = normal.filter(i=>i.estado!=='Abierto').slice(0,15);
+    S.lista = lista;
+    $('abiertos').innerHTML = ab.length ? ab.map(i=>`
+      <div class="it"><div style="flex:1"><b>Lab ${esc(i.codLab)} · ${esc(i.lab)}</b>
+        <div class="bar"><i id="barinv-${esc(i.id)}" style="width:0%"></i></div>
+        <div class="muted" id="txtinv-${esc(i.id)}">${i.productos} productos · creado ${esc(i.creado)}${i.creadoPor?' por '+esc(i.creadoPor):''}</div></div>
+      <button onclick="abrir('${esc(i.id)}')">Contar ▶</button></div>`).join('') : '<span class="muted">No hay inventarios en curso. Inicia uno desde 📊 Avance por laboratorio o carga un maestro.</span>';
+    pintarBarrasInicio();
+    $('cerrados').innerHTML = ce.length ? ce.map(i=>`
+      <div class="it"><div><b>Lab ${esc(i.codLab)} · ${esc(i.lab)}</b><div class="muted">cerrado ${esc(i.cerrado)}</div></div>
+      <div>${i.hoja?`<a class="btn sec" href="${esc(i.hoja)}" target="_blank">Ver hoja</a>`:''}
+        <button class="amb" onclick="reabrir('${esc(i.id)}')">➕ Reabrir</button></div></div>`).join('') : '<span class="muted">—</span>';
+    if (abrirId && ab.some(i=>i.id===abrirId)) abrir(abrirId);
+  } catch(e){ toast('Error: '+e.message, 4000); }
+}
+
+// --- PARSER del "Listado de Stock y Venta" (una o varias secciones "Código Lab.:") ---
+// <parser>
+function parseMaestro(rows){
+  const s = v => String(v==null?'':v).trim();
+  const meta = {local:'', fecha:''};
+  const labs = []; let lab = null;
+  let col = {cod:0, desc:1, estado:2, vendible:3, reserva:4, ecom:5, precio:7};
+  for (let i=0;i<rows.length;i++){
+    const r = rows[i] || [];
+    const celdas = r.map(s);
+    const txt = celdas.join(' | ');
+    let m;
+    if ((m = txt.match(/Nombre del Local:\s*([^|]+)/i))) meta.local = m[1].trim();
+    if ((m = txt.match(/Fecha:\s*([^|]+)/i))) meta.fecha = m[1].trim();
+    if ((m = txt.match(/C[oó]digo Lab\.?:\s*([^|]+)/i))) {
+      const nm = txt.match(/Nombre Lab\.?:\s*([^|]+)/i);
+      lab = {codLab:m[1].trim(), lab: nm?nm[1].trim():'', productos:[]}; labs.push(lab); continue;
+    }
+    if (/^cod\.?$/i.test(celdas[0])) {               // fila de encabezados
+      const f = (re, d) => { const k = celdas.findIndex(c=>re.test(c)); return k<0?d:k; };
+      col.desc = f(/^descrip/i, col.desc); col.estado = f(/^estado/i, col.estado);
+      col.vendible = f(/^stock/i, col.vendible); col.precio = f(/^precio/i, col.precio);
+      const sub = (rows[i+1]||[]).map(s);             // sub-encabezados Vendible/Reserva/E-Commerce
+      const g = (re, d) => { const k = sub.findIndex(c=>re.test(c)); return k<0?d:k; };
+      col.vendible = g(/^vendible/i, col.vendible); col.reserva = g(/^reserva/i, col.vendible+1); col.ecom = g(/^e-?commerce/i, col.vendible+2);
+      continue;
+    }
+    if (/^\d+$/.test(celdas[0]) && celdas[col.desc]) {
+      if (!lab) { lab = {codLab:'', lab:'', productos:[]}; labs.push(lab); }
+      const n = k => { const x = r[k]; if (typeof x === 'number') return x;
+        const v = Number(String(x==null?'':x).replace(/\./g,'').replace(',','.')); return isFinite(v)?v:0; };
+      lab.productos.push({cod:celdas[0], desc:celdas[col.desc], estado:celdas[col.estado],
+        vendible:n(col.vendible), reserva:n(col.reserva), ecom:n(col.ecom), precio:n(col.precio)});
+    }
+  }
+  return {meta, labs: labs.filter(l=>l.productos.length)};
+}
+// Base de barras (Validador de canje): busca encabezados "Código de barras" y "Código Producto"
+function parseBarras(rows){
+  const s = v => String(v==null?'':v).trim();
+  for (let i=0; i<Math.min(15, rows.length); i++){
+    const c = (rows[i]||[]).map(s);
+    const ib = c.findIndex(x=>/c[oó]digo\s+de\s+barras?/i.test(x));
+    const ic = c.findIndex(x=>/c[oó]digo\s+(de\s+)?producto/i.test(x));
+    if (ib < 0 || ic < 0) continue;
+    const id = c.findIndex(x=>/^descrip/i.test(x));
+    const il = c.findIndex(x=>/^laboratorio$/i.test(x));
+    const inl = c.findIndex(x=>/nombre\s+laboratorio/i.test(x));
+    const txt = v => typeof v === 'number' ? (Number.isInteger(v) ? v.toFixed(0) : String(v)) : s(v);
+    const m = new Map();
+    for (let k=i+1; k<rows.length; k++){
+      const r = rows[k]; if (!r) continue;
+      const b = txt(r[ib]), cod = txt(r[ic]);
+      if (!/^\d+$/.test(b) || !cod) continue;          // descarta "SIN INFORMACIÓN"
+      m.set(b, [b, cod, id>=0 ? s(r[id]) : '', il>=0 ? txt(r[il]) : '', inl>=0 ? s(r[inl]) : '']);
+    }
+    return [...m.values()];
+  }
+  return null;
+}
+// Stock de controlados (informe "CONTROLADOS SNS"): Cód. Producto | Desc. | Stk inicial | Stock Actual | Ingresos | Ventas | Estado
+function parseControlados(rows){
+  const s = v => String(v==null?'':v).trim();
+  const n = v => { const x = Number(String(v==null?'':v).replace(',','.')); return isFinite(x) ? x : 0; };
+  const meta = {local:'', fecha:''}; const out = []; let lab = {codLab:'', lab:''}; let col = null, es = false;
+  for (let i=0;i<rows.length;i++){
+    const c = (rows[i]||[]).map(s); const txt = c.join(' | '); let m;
+    if (/CONTROLADOS/i.test(txt) && i < 6) es = true;
+    if ((m = txt.match(/Nombre del Local:\s*([^|]+)/i))) meta.local = m[1].trim();
+    if ((m = txt.match(/Fecha:\s*([^|]+)/i))) meta.fecha = m[1].trim();
+    if ((m = txt.match(/C[oó]digo Lab\.?:\s*([^|]+)/i))) { const nm = txt.match(/Nombre Lab\.?:\s*([^|]+)/i); lab = {codLab:m[1].trim(), lab:nm?nm[1].trim():''}; continue; }
+    if (c.some(x => /^stk\.? ?inicial/i.test(x))) {
+      es = true; const f = re => c.findIndex(x => re.test(x));
+      col = {cod:f(/^c[oó]d/i), desc:f(/^desc/i), ini:f(/^stk/i), act:f(/^stock\s*actual/i), ing:f(/^ingreso/i), ven:f(/^venta/i), est:f(/^estado/i)};
+      continue;
+    }
+    if (col && /^\d+$/.test(c[col.cod])) out.push({codLab:lab.codLab, lab:lab.lab, cod:c[col.cod], desc:c[col.desc], ini:n(c[col.ini]), act:n(c[col.act]), ing:n(c[col.ing]), ven:n(c[col.ven]), estado:c[col.est]});
+  }
+  return es && out.length ? {meta, productos: out} : null;
+}
+// </parser>
+
+function leerArchivo(input){
+  const f = input.files[0]; if(!f) return;
+  const rd = new FileReader();
+  rd.onload = e => {
+    try {
+      const wb = XLSX.read(new Uint8Array(e.target.result), {type:'array', dense:true});
+      const ctl = parseControlados(XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], {header:1, raw:true, defval:''}));
+      if (ctl) {
+        S.ctrlPend = ctl;
+        const labs = new Set(ctl.productos.map(x=>x.codLab)).size, u = ctl.productos.reduce((a,x)=>a+x.act,0);
+        $('preview').innerHTML = `<div class="card" style="background:#fbeaec;border:2px solid #842029"><b>🔒 Stock de CONTROLADOS</b>
+          <div>${ctl.productos.length} productos · ${labs} laboratorios · ${fmtN(u)} unidades</div><div class="muted">${esc(ctl.meta.fecha)}</div>
+          ${S.user.qf ? `<button class="rojo full" onclick="importarCtrl(this)">🔒 Cargar y abrir conteo de controlados</button>`
+            : `<p class="badge no">Solo un QF autorizado puede cargar controlados.</p>`}</div>`;
+        input.value=''; return;
+      }
+      for (const n of wb.SheetNames) {
+        const b = parseBarras(XLSX.utils.sheet_to_json(wb.Sheets[n], {header:1, raw:true, defval:''}));
+        if (b && b.length) {
+          S.basePend = {filas:b, archivo:f.name};
+          const cods = new Set(b.map(x=>x[1])).size, labs = new Set(b.map(x=>x[3]).filter(Boolean)).size;
+          $('preview').innerHTML = `<div class="card" style="background:#f6f8f7"><b>🏷️ Base de códigos de barra</b>
+            <div>${fmtN(b.length)} códigos de barra · ${fmtN(cods)} productos · ${fmtN(labs)} laboratorios</div>
+            <div class="muted">${esc(f.name)} · reemplaza la base anterior. Los vínculos hechos a mano se mantienen.</div>
+            <button class="full" id="btn-base" onclick="importarBase(this)">⬆️ Importar base</button></div>`;
+          input.value=''; return;
+        }
+      }
+      let res = {meta:{}, labs:[]};
+      wb.SheetNames.forEach(n => {
+        const p = parseMaestro(XLSX.utils.sheet_to_json(wb.Sheets[n], {header:1, raw:true, defval:''}));
+        res.meta = Object.assign(res.meta, p.meta); res.labs.push(...p.labs);
+      });
+      if (!res.labs.length) { $('preview').innerHTML = '<p class="badge no">No encontré productos en el archivo.</p>'; return; }
+      S.parsed = res;
+      if (res.labs.length > 3) {                         // maestro completo de la farmacia
+        const nProd = res.labs.reduce((a,l)=>a+l.productos.length,0);
+        const unid = res.labs.reduce((a,l)=>a+l.productos.reduce((b,p)=>b+p.vendible+p.reserva+p.ecom,0),0);
+        const abiertos = (S.lista||[]).filter(i=>i.estado==='Abierto').length;
+        $('preview').innerHTML = `<div class="card" style="background:#f6f8f7"><b>🏥 Maestro completo de la farmacia</b>
+          <div>${fmtN(res.labs.length)} laboratorios · ${fmtN(nProd)} productos · ${fmtN(unid)} unidades</div>
+          <div class="muted">${esc(res.meta.local||'')} · ${esc(res.meta.fecha||'')}</div>
+          ${abiertos?`<label class="toggle" style="margin:8px 0"><input type="checkbox" id="chk-abiertos" checked> Actualizar también el stock sistema de los ${abiertos} inventario(s) en curso</label><p class="muted" style="margin:0 0 8px">Lo ya contado conserva el stock que había al contarlo: la diferencia no cambia y verás cuánto se movió después.</p>`:''}
+          ${S.user.rol==='admin'?`<button class="full" onclick="importarStock(this)">⬆️ Actualizar stock de la farmacia</button>`
+            :`<p class="badge warn">Solo un administrador puede actualizar el stock.</p>`}</div>`;
+        input.value=''; return;
+      }
+      $('preview').innerHTML = res.labs.map((l,k)=>{
+        const abierto = (S.lista||[]).find(i=>i.estado==='Abierto' && i.codLab===l.codLab);
+        const tot = l.productos.reduce((a,p)=>a+p.vendible+p.reserva+p.ecom,0);
+        return `<div class="card" style="background:#f6f8f7">
+          <b>Lab ${esc(l.codLab)} · ${esc(l.lab)}</b>
+          <div class="muted">${esc(res.meta.local||'')} · ${esc(res.meta.fecha||'')}</div>
+          <div>${l.productos.length} productos · ${fmtN(tot)} unidades en sistema</div>
+          ${abierto?`<p class="badge warn">Ya hay un inventario abierto de este laboratorio (${esc(abierto.creado)})</p>
+             <button class="sec full" onclick="abrir('${esc(abierto.id)}')">Continuar el abierto</button>`:''}
+          <button class="full" onclick="crearInv(${k}, this)">${abierto?'Crear uno nuevo igualmente':'✅ Crear inventario y empezar a contar'}</button>
+        </div>`;}).join('');
+    } catch(err){ $('preview').innerHTML = '<p class="badge no">Error leyendo archivo: '+esc(err.message)+'</p>'; }
+    input.value = '';
+  };
+  $('preview').innerHTML = '<p class="muted">Leyendo archivo…</p>';
+  rd.readAsArrayBuffer(f);
+}
+
+async function importarBase(btn){
+  const {filas, archivo} = S.basePend; const L = 8000;
+  btn.disabled = true;
+  try {
+    for (let i=0; i<filas.length; i+=L) {
+      btn.textContent = `Importando… ${Math.min(100, Math.round(i/filas.length*100))}%`;
+      await api('importarBase', filas.slice(i, i+L), i===0, i+L>=filas.length, archivo);
+    }
+    btn.textContent = '✅ Base importada'; S.basePend = null; toast('Base de códigos importada', 3000); irInicio();
+  } catch(e){ btn.disabled=false; btn.textContent='Reintentar importación'; toast('Error: '+e.message, 5000); }
+}
+
+async function importarCtrl(btn){
+  btn.disabled = true; btn.textContent = 'Cargando…';
+  try {
+    const r = await api('importarCtrl', S.ctrlPend.productos, S.ctrlPend.meta);
+    toast(r.nuevo ? 'Conteo de controlados creado' : 'Stock del conteo de controlados actualizado', 4000);
+    $('preview').innerHTML = ''; abrir(r.id);
+  } catch(e){ btn.disabled = false; btn.textContent = 'Reintentar'; toast('Error: '+e.message, 5000); }
+}
+
+async function importarStock(btn){
+  const res = S.parsed; const filas = [];
+  res.labs.forEach(l => l.productos.forEach(p => filas.push([l.codLab, l.lab, p.cod, p.desc, p.estado, p.vendible, p.reserva, p.ecom, p.precio, 0])));
+  const chk = $('chk-abiertos'); const actualizar = !!(chk && chk.checked); const L = 2000;
+  btn.disabled = true;
+  try {
+    let r;
+    for (let i=0; i<filas.length; i+=L) {
+      btn.textContent = `Actualizando… ${Math.round(i/filas.length*100)}%`;
+      r = await api('importarStock', filas.slice(i, i+L), i===0, i+L>=filas.length, {labs:res.labs.length, fecha:res.meta.fecha, local:res.meta.local}, actualizar);
+    }
+    toast(`Stock actualizado: ${fmtN(r.total)} productos${r.abiertos?` · ${r.abiertos} inventario(s) en curso actualizados`:''}`, 5000);
+    $('preview').innerHTML=''; irInicio();
+  } catch(e){ btn.disabled=false; btn.textContent='Reintentar'; toast('Error: '+e.message, 5000); }
+}
+
+async function crearInv(k, btn){
+  const l = S.parsed.labs[k]; btn.disabled = true; btn.textContent = 'Creando…';
+  try {
+    const id = await api('crear', {codLab:l.codLab, lab:l.lab, local:S.parsed.meta.local, fecha:S.parsed.meta.fecha, productos:l.productos});
+    $('preview').innerHTML=''; abrir(id);
+  } catch(e){ toast('Error: '+e.message, 4000); btn.disabled=false; btn.textContent='Reintentar'; }
+}
+
+// ======================= ABRIR / SINCRONIZAR =======================
+async function abrir(id){
+  toast(id === 'GENERAL' ? 'Cargando todos los productos de la farmacia…' : 'Abriendo inventario…', 6000);
+  try {
+    const d = await api('abrir', id);
+    S.inv = d.inv; S.prods = d.productos; S.stockSuma = d.stockSuma || S.stockSuma;
+    S.general = id === 'GENERAL';
+    $('btn-dif').style.display = S.general ? 'none' : '';
+    $('btn-faltan').textContent = S.general ? '📊 Avance por lab' : '📋 Faltan';
+    S.byCod = {}; S.prods.forEach(p => S.byCod[p.cod] = p);
+    S.barrasBase = d.barrasBase || {};
+    S.lugares = d.lugares || []; S.lugar = LS.get('lugar_'+id, '');
+    S.barrasExtra = {};
+    aplicarEstado(d);
+    S.cola = LS.get('cola_'+id, []);
+    S.actual = null; LS.set('ultimoInv', id);
+    S.ctrl = /^CTRL-/.test(id);
+    header(S.general ? 'CONTEO POR MUEBLE · TODOS LOS LABS' : S.ctrl ? '🔒 CONTROLADOS · SOLO QF' : 'LAB '+S.inv.codLab+' · '+S.inv.lab, '👤 '+S.user.nombre+' · Stock sistema: '+(S.inv.stockAl||S.inv.fechaMaestro||''));
+    document.querySelector('header').style.background = S.ctrl ? '#842029' : '';
+    if (S.inv.estado !== 'Abierto') { toast('Este inventario está cerrado'); return irInicio(); }
+    show('conteo'); renderTodo(); renderLugar(true); S.origen = ''; enfocar('codigo');
+    pararTimer(); S.timer = setInterval(tick, 15000); flush();
+    if (!S.general) api('pendientes', id).then(p => { if (p && p.n) mostrarPendientes(p); }).catch(()=>{});
+  } catch(e){ toast('Error: '+e.message, 4000); }
+}
+function aplicarEstado(d){
+  S.srvTot = d.totales||{}; S.srvRec = d.recientes||[];
+  if (d.barras) S.barras = Object.assign({}, d.barras, S.barrasExtra||{}, S.barrasBase||{});   // la base oficial manda sobre los vínculos manuales
+}
+function pararTimer(){ if (S.timer) clearInterval(S.timer); S.timer=null; }
+function guardarCola(){ if (S.inv) LS.set('cola_'+S.inv.id, S.cola); setSync(); }
+function setSync(txt){ $('sync').textContent = txt!==undefined ? txt : (S.cola.length ? '⏳ '+S.cola.length+' por enviar' : '✓ sincronizado'); }
+
+async function flush(){
+  if (S.enviando || !S.cola.length || !S.inv) return;
+  S.enviando = true; S.seq++;
+  const lote = S.cola.slice();
+  try {
+    const d = await api('registrar', S.inv.id, lote);
+    const enviados = new Set(lote.map(x=>x.uid));
+    S.cola = S.cola.filter(x=>!enviados.has(x.uid));
+    aplicarEstado(d); guardarCola(); renderTodo(true);
+  } catch(e){
+    setSync('⚠️ sin conexión ('+S.cola.length+')');
+    if (/cerrado/i.test(e.message)) toast(e.message, 4000);
+  } finally { S.enviando = false; if (S.cola.length) setTimeout(flush, 4000); }
+}
+async function tick(){
+  if (!S.inv) return;
+  if (S.cola.length) return flush();
+  const seq = S.seq;
+  try {
+    const d = await api('estado', S.inv.id);
+    if (seq !== S.seq || S.enviando || S.cola.length) return;   // evita doble conteo transitorio
+    aplicarEstado(d); renderTodo(true);
+    if (d.estadoInv !== 'Abierto') { toast('El inventario fue cerrado'); irInicio(); }
+  } catch(e){}
+}
+
+async function pintarCtrlCard(cs){
+  const c = $('ctrl-card');
+  if (!S.user || !S.user.qf) { c.style.display = 'none'; c.innerHTML = ''; return; }
+  c.style.display = '';
+  const ab = cs.find(i => i.estado === 'Abierto'), ce = cs.find(i => i.estado !== 'Abierto');
+  let info = null; try { info = await api('infoCtrl'); } catch(e){}
+  c.innerHTML = `<b style="color:#842029">🔒 CONTROLADOS · solo QF</b>
+    <div class="muted">${info ? `Stock ${esc(info.fecha)} · ${info.n} productos · cargado ${esc(info.cargado)} por ${esc(info.por)}` : 'Aún no se carga el stock de controlados (súbelo con 📁 Maestro).'}</div>
+    ${ab ? `<div class="fila" style="margin-top:8px"><button class="rojo" onclick="abrir('${esc(ab.id)}')">▶ Contar controlados</button>
+             <button class="sec" onclick="abrirDescuadres('${esc(ab.id)}')">📊 Descuadres</button></div>` : ''}
+    ${ce ? `<div class="muted" style="margin-top:6px">Último cierre: ${esc(ce.cerrado)} ${ce.hoja?`· <a href="${esc(ce.hoja)}" target="_blank">ver hoja</a>`:''}${!ab?` · <a href="#" onclick="reabrir('${esc(ce.id)}');return false">reabrir</a>`:''}</div>` : ''}`;
+}
+async function abrirDescuadres(id){ await abrir(id); if (S.inv && S.inv.id === id) verDif(); }
+
+async function reabrir(id){
+  try { await api('reabrir', id); toast('Inventario reabierto: puedes seguir contando'); abrir(id); }
+  catch(e){ toast('Error: '+e.message, 4000); }
+}
+
+// ======================= LUGARES (planograma) =======================
+const zonaDe = l => ((S.lugares||[]).find(x => x.lugar === l) || {}).zona || '';
+function renderLugar(abrirSel){
+  $('lugar-txt').textContent = S.lugar ? (zonaDe(S.lugar) ? zonaDe(S.lugar)+' · ' : '') + S.lugar : '— elige el mueble —';
+  $('lugar-card').style.background = S.lugar ? '' : '#fff3cd';
+  if (abrirSel) elegirLugar(); else $('lugar-sel').innerHTML = '';
+}
+// Pregunta inicial en 2 pasos: zona → mueble (según planograma)
+function elegirLugar(zona){
+  const zonas = [];
+  (S.lugares||[]).forEach(l => { const z = l.zona || 'Otros'; let g = zonas.find(x => x.z === z); if (!g) zonas.push(g = {z, ls:[]}); g.ls.push(l.lugar); });
+  const enc = v => `decodeURIComponent('${encodeURIComponent(v)}')`;
+  const nuevo = (z) => `<details style="margin-top:10px" ${S.lugares.length?'':'open'}><summary class="muted">➕ Agregar un mueble que no está en la lista</summary>
+        <div class="fila" style="margin-top:8px"><input id="nl-lugar" placeholder="Nombre del mueble"><input id="nl-zona" placeholder="Zona" value="${esc(z||'')}"></div>
+        <button class="sec full" onclick="nuevoLugar()">Agregar y usar</button></details>`;
+  if (!zona) {
+    $('lugar-sel').innerHTML = `<p style="margin:10px 0 6px"><b>¿Dónde estás contando?</b> Elige la zona:</p>
+      ${S.lugar?`<button class="full" onclick="setLugar(${enc(S.lugar)})">✔ Seguir en ${esc(S.lugar)}</button>`:''}
+      <div class="tiles">${zonas.map(g => `<button class="sec" style="padding:12px 6px" onclick="elegirLugar(${enc(g.z)})">${esc(g.z)}<div class="muted">${g.ls.length} muebles</div></button>`).join('')}</div>
+      ${nuevo('')}`;
+  } else {
+    const g = zonas.find(x => x.z === zona) || {ls:[]};
+    $('lugar-sel').innerHTML = `<div class="fila" style="margin:10px 0 6px"><b style="flex:3">${esc(zona)}: elige el mueble</b>
+        <button class="sec" style="flex:1;padding:8px" onclick="elegirLugar()">⬅ Zonas</button></div>
+      <div class="lista">${g.ls.map(l => `<div class="res" style="${l===S.lugar?'border-color:var(--v2);background:#e8f5ee':''}" onclick="setLugar(${enc(l)})">📍 ${esc(l)}</div>`).join('')}</div>
+      ${nuevo(zona)}`;
+  }
+}
+function setLugar(l){ S.lugar = l; LS.set('lugar_'+S.inv.id, l); renderLugar(false); toast('📍 '+l, 1500); window.scrollTo(0,0); }
+async function nuevoLugar(){
+  const l = $('nl-lugar').value.trim(), z = $('nl-zona').value.trim();
+  if (!l) return toast('Escribe el nombre del lugar');
+  try { S.lugares = await api('agregarLugar', l, z); setLugar(l); } catch(e){ toast('Error: '+e.message, 4000); }
+}
+
+function mostrarPendientes(p){
+  S.actual = null;
+  $('panel').innerHTML = `<div class="card" style="background:#fff3cd"><b>📦 ${S.ctrl ? 'Controlados contados en inventarios de laboratorio (antes de este módulo)' : 'Productos de este laboratorio contados en otros inventarios'}</b>
+    <p>${p.n} registro(s), ${fmtN(p.unidades)} unidades, encontrados en los últimos 14 días (${esc([...new Set(p.filas.map(f=>f.lugar).filter(Boolean))].join(', ')||'sin lugar')}).</p>
+    <div class="fila"><button onclick="traspasar(this)">Sumarlos a este inventario</button>
+      <button class="sec" onclick="limpiarPanel()">Ignorar</button></div></div>`;
+}
+async function traspasar(btn){
+  btn.disabled = true;
+  try { const n = await api('traspasar', S.inv.id); toast(n+' registro(s) sumados'); limpiarPanel(); S.seq++; const d = await api('estado', S.inv.id); aplicarEstado(d); renderTodo(); }
+  catch(e){ btn.disabled=false; toast('Error: '+e.message, 4000); }
+}
+
+// ======================= CANTIDADES =======================
+const clave = it => it.cod ? it.cod : 'B:'+it.barra;
+const propio = x => S.general ? true : ((!x.inv && !x.codLab) || x.inv === S.inv.id);
+function totalDe(k){ let c = S.srvTot[k] ? S.srvTot[k].c : 0; S.cola.forEach(x=>{ if (propio(x) && clave(x)===k) c += Number(x.cant); }); return c; }
+function contado(k){ return !!S.srvTot[k] || S.cola.some(x=>propio(x) && clave(x)===k); }
+function lugaresDe(k){
+  const l = Object.assign({}, (S.srvTot[k] && S.srvTot[k].l) || {});
+  S.cola.forEach(x=>{ if (propio(x) && clave(x)===k && x.lugar) l[x.lugar] = (l[x.lugar]||0) + Number(x.cant); });
+  return Object.entries(l).filter(([,v])=>v).map(([a,v])=>a+': '+v).join(' · ');
+}
+function stockSis(p){ return S.stockSuma.reduce((a,k)=>a+(Number(p[k])||0),0); }
+// stock contra el que se compara: el que había al contar (si el stock se actualizó después) o el actual
+function stockRef(p){ return (p && p.base!=null && contado(p.cod)) ? Number(p.base) : stockSis(p); }
+
+// ======================= ESCANEO / BÚSQUEDA =======================
+function variantes(c){ return [...new Set([c, c.replace(/^0+/,''), '0'+c])]; }
+function resolver(c, escaner){
+  const porCod = () => S.byCod[c] ? {prod:S.byCod[c], barra:''} : null;
+  const porBarra = () => {
+    for (const v of variantes(c)) {
+      const b = S.barras[v];
+      if (b) return S.byCod[b.cod] ? {prod:S.byCod[b.cod], barra:c} : {prod:{cod:b.cod, desc:b.desc||'', externo:true}, barra:c};
+    }
+    return null;
+  };
+  return escaner ? (porBarra() || porCod()) : (porCod() || porBarra());   // escaneado: primero barra; tecleado: primero SKU
+}
+async function procesar(raw, desdeEscaner){
+  const c = String(raw||'').trim(); $('codigo').value = '';
+  if (!c) return;
+  S.origen = desdeEscaner ? 'camara' : 'teclado';
+  if (document.activeElement && TACTIL && desdeEscaner) document.activeElement.blur();   // cierra el teclado si estaba abierto
+  const r = resolver(c, desdeEscaner || c.length >= 8);
+  if (r && !r.prod.externo) return elegir(r.prod, r.barra);
+  if (!r && !desdeEscaner && !/^\d+$/.test(c)) return mostrarBusqueda(c, '');   // texto = búsqueda por nombre
+  try {                                       // no está en este maestro: cruzar con la base y los demás maestros
+    toast('Buscando en los demás maestros…', 4000);
+    const u = await api('ubicar', r ? (r.barra || r.prod.cod) : c);
+    if (u && u.controlado) return mostrarControlado(u, desdeEscaner ? c : (u.barra || ''));
+    if (u) {
+      if (u.barra) { S.barrasExtra = S.barrasExtra || {}; S.barrasExtra[u.barra] = {cod:u.cod, desc:u.desc}; }
+      if (S.byCod[u.cod]) return elegir(S.byCod[u.cod], u.barra || (desdeEscaner ? c : ''));
+      return mostrarOtroLab(u, desdeEscaner ? c : (u.barra || ''));
+    }
+  } catch(e){}
+  if (r) return elegir(r.prod, r.barra);
+  beep(false); mostrarBusqueda('', c);
+}
+
+function mostrarControlado(u, barra){
+  beep(false); S.actual = null;
+  const puede = S.user.qf && u.ctrlInv;
+  $('panel').innerHTML = `<div class="card flash-no" style="border:2px solid #842029">
+    <span class="badge no">🔒 PRODUCTO CONTROLADO</span>
+    ${S.user.qf ? `<div style="font-size:19px;font-weight:700;margin-top:6px">${esc(u.desc)}</div><div class="muted">Cod ${esc(u.cod)} · Lab ${esc(u.codLab)} ${esc(u.labNom||'')}</div>`
+      : `<p>Este producto lo cuenta solo un QF en el módulo de Controlados. No se registra aquí.</p>`}
+    ${puede ? `<button class="rojo full" onclick="elegir({cod:'${esc(u.cod)}', desc:decodeURIComponent('${encodeURIComponent(u.desc)}'), externo:true, inv:'${esc(u.ctrlInv)}', labTxt:'🔒 Controlados'}, '${esc(barra)}', true)">🔒 Sumar al conteo de Controlados</button>`
+      : S.user.qf ? '<p class="muted">No hay un conteo de controlados abierto. Cárgalo desde Inicio.</p>' : ''}
+    <button class="sec full" onclick="limpiarPanel()">Continuar</button></div>`;
+}
+
+// Producto que no está en el maestro abierto: muestra a qué laboratorio pertenece y dónde sumarlo
+function mostrarOtroLab(u, barra){
+  beep(true);
+  S.actual = {otro:u, barra};
+  const labTxt = u.codLab ? `Lab ${u.codLab}${u.labNom?' · '+u.labNom:''}` : 'Laboratorio desconocido';
+  const otros = (u.inventarios||[]).filter(i => i.id !== S.inv.id);
+  const abiertos = otros.filter(i => i.estado === 'Abierto');
+  const ultimo = otros.find(i => i.estado !== 'Abierto');
+  S.otroOpc = {u, barra, labTxt};
+  $('panel').innerHTML = `<div class="card flash-ok">
+    <span class="badge warn">NO ESTÁ EN ESTE MAESTRO</span>
+    <div style="font-size:19px;font-weight:700;margin-top:6px">${esc(u.desc||'(sin descripción)')}</div>
+    <div class="foto" id="foto-otro"></div>
+    <div class="muted">Cod ${esc(u.cod)} ${barra?'· Barra '+esc(barra):''}</div>
+    <div style="margin-top:6px">🏷️ <b>${esc(labTxt)}</b></div>
+    ${ultimo?`<div class="muted">Último maestro de ese lab: ${esc(ultimo.creado)} · stock sistema ${fmtN(ultimo.sistema)} (${esc(ultimo.estado)})</div>`:''}
+    ${abiertos.map((i,k)=>`<button class="full" onclick="contarOtro(${k})">➡️ Sumar al inventario abierto Lab ${esc(i.codLab)} (${esc(i.creado)})</button>`).join('')}
+    ${!abiertos.length && u.codLab ? `<button class="full" onclick="contarOtro(-2)">➕ Sumar en Lab ${esc(u.codLab)}${u.labNom?' · '+esc(u.labNom):''} (se abre su inventario)</button>` : ''}
+    ${S.general ? '' : `<button class="${abiertos.length||u.codLab?'sec ':''}full" onclick="contarOtro(-1)">Contar aquí como fuera del maestro</button>`}
+    <button class="sec full" onclick="limpiarPanel()">Cancelar</button></div>`;
+  S.otroAbiertos = abiertos;
+  cargarFoto(u.cod, 'foto-otro');
+}
+function contarOtro(k){
+  const {u, barra, labTxt} = S.otroOpc;
+  if (k === -2) return elegir({cod:u.cod, desc:u.desc||'SIN DESCRIPCIÓN', externo:true, codLab:u.codLab, lab:u.labNom||'', labTxt}, barra, true);
+  if (k >= 0) {
+    const i = S.otroAbiertos[k];
+    return elegir({cod:u.cod, desc:u.desc, externo:true, inv:i.id, labTxt:'Lab '+i.codLab+' · '+i.lab}, barra, true);
+  }
+  elegir({cod:u.cod, desc:(u.desc||'SIN DESCRIPCIÓN') + (u.codLab?` (Lab ${u.codLab}${u.labNom?' '+u.labNom:''})`:''), externo:true, labTxt}, barra, true);
+}
+function buscar(q){
+  const t = norm(q).split(/\s+/).filter(Boolean); if (!t.length) return [];
+  return S.prods.filter(p => { const h = norm(p.desc+' '+p.cod); return t.every(x=>h.includes(x)); }).slice(0,12);
+}
+function mostrarBusqueda(q, barra){
+  S.actual = {buscando:true, barra, q};
+  $('panel').innerHTML = `<div class="card flash-no">
+    ${barra?`<span class="badge no">NO ENCONTRADO</span> <b>${esc(barra)}</b>
+      <p class="muted">Código sin vincular. Busca el producto por nombre o SKU para asociarlo (queda guardado para siempre).</p>`
+      :`<b>Buscar producto</b>`}
+    <input id="q" value="${esc(q)}" placeholder="Nombre o SKU interno" oninput="pintarResultados(this.value)" autocomplete="off">
+    <div id="resultados"></div>
+    ${barra?`<details style="margin-top:10px"><summary class="muted">No está en el maestro de este laboratorio</summary>
+      <input id="desc-ext" placeholder="Descripción (opcional)" style="margin-top:8px">
+      <button class="sec full" onclick="elegir({cod:'',desc:document.getElementById('desc-ext').value||'SIN MAESTRO',externo:true}, '${esc(barra)}')">Contar como producto fuera del maestro</button>
+    </details>`:''}
+    <button class="sec full" onclick="limpiarPanel()">Cancelar</button></div>`;
+  pintarResultados(q);
+  setTimeout(()=>enfocar('q'), 50);
+}
+function pintarResultados(q){
+  const r = buscar(q);
+  $('resultados').innerHTML = r.map(p=>`<div class="res" onclick="seleccionar('${esc(p.cod)}')">
+    <b>${esc(p.desc)}</b><div class="muted">Cod ${esc(p.cod)} · ${esc(p.estado)} · contado ${fmtN(totalDe(p.cod))}</div></div>`).join('')
+    || (q ? '<p class="muted">Sin resultados</p>' : '');
+}
+async function seleccionar(cod){
+  const p = S.byCod[cod]; const barra = S.actual && S.actual.barra;
+  if (barra) {
+    S.barras[barra] = {cod:p.cod, desc:p.desc};
+    api('vincular', barra, p.cod, p.desc).then(()=>toast('Código '+barra+' vinculado a '+p.cod)).catch(e=>toast('No se pudo guardar el vínculo: '+e.message, 4000));
+  }
+  elegir(p, barra||'');
+}
+function elegir(prod, barra, sinBeep){
+  S.actual = {prod, barra};
+  if (!sinBeep) beep(true);
+  if (S.rapido) { agregar(1); return; }
+  renderPanel(true);
+  setTimeout(()=>enfocar('cant', true), 50);
+}
+function limpiarPanel(){ S.actual=null; $('panel').innerHTML=''; enfocar('codigo'); resumeCam(); }
+
+// Foto del producto desde cruzverde.cl (vía Apps Script, con caché en la hoja Imagenes)
+S.fotos = {};
+function cargarFoto(cod, caja){
+  if (!cod) return;
+  const pintar = f => { const e = $(caja); if (!e) return;
+    e.innerHTML = f && f.url ? `<img src="${esc(f.url)}?sw=300&sh=300&sm=fit" onerror="this.onerror=null;this.src='${esc(f.url)}'" alt="">` : ''; };
+  if (cod in S.fotos) return pintar(S.fotos[cod]);
+  S.fotos[cod] = null;
+  api('imagen', cod).then(f => { S.fotos[cod] = f; pintar(f); }).catch(() => { delete S.fotos[cod]; });
+}
+
+function renderPanel(flash){
+  const a = S.actual; if (!a || !a.prod) return;
+  const p = a.prod, k = clave({cod:p.cod, barra:a.barra});
+  const tot = (p.inv || (p.externo && p.codLab && !S.general)) ? 0 : totalDe(k), sis = p.externo ? 0 : stockRef(p);
+  const dif = tot - sis;
+  $('panel').innerHTML = `<div class="card ${flash?'flash-ok':''}">
+    <div class="fila"><b style="flex:4;font-size:19px">${esc(p.desc)}</b>
+      <span style="flex:1;text-align:right">${p.externo?'<span class="badge warn">OTRO LAB / FUERA DEL MAESTRO</span>':`<span class="badge ${p.estado==='VIGENT'?'ok':'warn'}">${esc(p.estado)}</span>`}</span></div>
+    <div class="foto" id="foto-prod"></div>
+    <div class="muted">Cod ${esc(p.cod||'—')} ${a.barra?'· Barra '+esc(a.barra):''} · 📍 ${esc(S.lugar||'sin lugar')}</div>
+    ${p.inv||p.codLab&&p.externo?`<div class="badge ok" style="margin-top:6px">Se sumará al inventario ${esc(p.labTxt||('Lab '+p.codLab))}</div>`:''}
+    ${S.general&&p.codLab&&!p.externo?`<div class="badge ok" style="margin-top:6px">🏷️ Lab ${esc(p.codLab)} · ${esc(p.lab||'')}</div>`:''}
+    <div class="fila" style="margin-top:8px;${(p.inv||(p.externo&&p.codLab&&!S.general))?'display:none':''}">
+      <div><div class="muted">Contado</div><div class="big">${fmtN(tot)}</div></div>
+      ${S.ciego?'':`<div><div class="muted">Sistema</div><div class="big">${fmtN(sis)}</div></div>
+      <div><div class="muted">Diferencia</div><div class="big ${dif<0?'neg':dif>0?'pos':''}">${dif>0?'+':''}${fmtN(dif)}</div></div>`}
+    </div>
+    <form onsubmit="event.preventDefault();agregar(Number(document.getElementById('cant').value))">
+      <div class="qty"><button type="button" class="sec" onclick="paso(-1)">−</button>
+        <input id="cant" type="number" inputmode="numeric" value="1">
+        <button type="button" class="sec" onclick="paso(1)">+</button></div>
+      <div class="chips" style="justify-content:center">${[1,2,3,4,5,6,10,12].map(n=>`<span class="chip" onclick="document.getElementById('cant').value=${n}">${n}</span>`).join('')}</div>
+      <button type="submit" class="full">✔ SUMAR AL CONTEO</button>
+    </form>
+    <div class="fila"><button class="sec" onclick="fijarTotal()">Fijar como total</button>
+      <button class="sec" onclick="limpiarPanel()">Otro producto</button></div>
+  </div>`;
+  cargarFoto(p.cod, 'foto-prod');
+}
+function paso(d){ const e=$('cant'); e.value = Math.max(0, (Number(e.value)||0) + d); }
+
+function agregar(cant){
+  const a = S.actual; if (!a || !a.prod) return;
+  if (!isFinite(cant) || Math.abs(cant) > 99999) return toast('Cantidad inválida');
+  if (cant === 0 && !a.fijar) return toast('Cantidad 0: usa "Fijar como total" para registrar cero');
+  if (!S.lugar) { toast('📍 Primero elige el lugar donde estás contando', 3000); renderLugar(true); window.scrollTo(0,0); return; }
+  const it = {uid:uid(), ts:new Date().toISOString(), cod:a.prod.cod||'', barra:a.barra||'', cant,
+              desc:a.prod.desc||'', disp:S.user.nombre, lugar:S.lugar};
+  if (a.prod.inv) { it.inv = a.prod.inv; it.labTxt = a.prod.labTxt; }
+  if (a.prod.codLab && (S.general || a.prod.externo)) { it.codLab = a.prod.codLab; it.labTxt = it.labTxt || ('Lab '+a.prod.codLab+(a.prod.lab?' '+a.prod.lab:'')); }
+  if (S.general && !it.codLab && !it.inv) return toast('No sé a qué laboratorio pertenece este producto. Búscalo por nombre.', 4000);
+  S.cola.push(it); guardarCola(); a.fijar = false;
+  toast((cant>=0?'+':'')+cant+' · '+(a.prod.desc||'').slice(0,40), 1500);
+  renderTodo();
+  if (S.rapido) { renderPanel(true); setTimeout(resumeCam, 900); }
+  else { S.actual = null; $('panel').innerHTML=''; resumeCam(); }
+  enfocar('codigo');
+  flush();
+}
+function fijarTotal(){
+  const v = Number($('cant').value); if (!isFinite(v) || v < 0) return toast('Total inválido');
+  const a = S.actual; if (a.prod.inv || (a.prod.externo && a.prod.codLab && !S.general)) return toast('En otro inventario solo se puede sumar');
+  const k = clave({cod:a.prod.cod, barra:a.barra});
+  a.fijar = true; agregar(v - totalDe(k));
+}
+async function anular(u){
+  if (S.cola.some(x=>x.uid===u)) { S.cola = S.cola.filter(x=>x.uid!==u); guardarCola(); renderTodo(); return; }
+  try { S.seq++; const d = await api('anular', S.inv.id, u); aplicarEstado(d); renderTodo(); toast('Registro anulado'); }
+  catch(e){ toast('Error: '+e.message, 4000); }
+}
+
+function renderTodo(soloDatos){
+  if (!S.inv) return;
+  let n=0, u=0;
+  let nS = 0, tS = 0, uS = 0;
+  S.prods.forEach(p=>{ const c = contado(p.cod); if (c) n++; u += Math.max(0,totalDe(p.cod));
+    if (stockSis(p) > 0) { tS++; uS += stockSis(p); if (c) nS++; } });
+  $('prog-p').textContent = nS+'/'+tS; $('prog-u').textContent = fmtN(u) + (S.ciego ? '' : ' / '+fmtN(uS));
+  $('prog-bar').style.width = (tS ? Math.round(nS/tS*100) : 0)+'%';
+  $('prog-txt').textContent = `${tS ? Math.round(nS/tS*100) : 0}% de los productos con stock · faltan ${tS-nS}`;
+  const rec = S.cola.map(x=>Object.assign({pend:true},x)).reverse().concat(S.srvRec.slice().reverse()).slice(0,15);
+  $('recientes').innerHTML = rec.map(r=>`<div class="it"><div><b>${r.cant>0?'+':''}${fmtN(r.cant)}</b> ${esc((r.desc||'').slice(0,42))}
+     ${r.otroLab||r.labTxt?`<span class="badge ok">→ ${esc(r.otroLab?'Lab '+r.otroLab:r.labTxt)}</span>`:''}
+     <div class="muted">${new Date(r.ts).toLocaleTimeString('es-CL',{hour:'2-digit',minute:'2-digit'})} · ${r.lugar?'📍 '+esc(r.lugar)+' · ':''}${esc(r.disp)} ${r.pend?'· ⏳':''}</div></div>
+     <button class="x" onclick="anular('${esc(r.uid)}')">✕</button></div>`).join('') || '<span class="muted">Aún no hay registros</span>';
+  setSync();
+  if (document.querySelector('#v-dif.on')) pintarDif();
+  if (S.actual && S.actual.prod && S.rapido) renderPanel();   // en modo normal no se repinta para no pisar lo que se escribe
+}
+
+// ======================= CÁMARA =======================
+const FORMATOS = () => { const F = Html5QrcodeSupportedFormats;
+  return [F.EAN_13, F.EAN_8, F.UPC_A, F.UPC_E, F.CODE_128]; };
+async function toggleCam(){ S.camOn ? stopCam() : startCam(); }
+async function startCam(){
+  try {
+    $('reader').style.display='block';
+    S.cam = S.cam || new Html5Qrcode('reader', {formatsToSupport:FORMATOS(), experimentalFeatures:{useBarCodeDetectorIfSupported:true}, verbose:false});
+    await S.cam.start({facingMode:'environment'}, {fps:12, qrbox:{width:300, height:140}, aspectRatio:1.6}, onLectura, ()=>{});
+    S.camOn = true; $('btn-cam').textContent = '⏹ Detener cámara';
+  } catch(e){
+    $('reader').style.display='none'; S.camOn=false;
+    toast('La cámara en vivo no está permitida aquí ('+(e.name||e)+'). Usa 📸 Foto, un lector USB/Bluetooth, o la versión alojada fuera de Google.', 6000);
+  }
+}
+async function stopCam(){
+  if (S.cam && S.camOn) { try { await S.cam.stop(); } catch(e){} }
+  S.camOn=false; $('reader').style.display='none'; $('btn-cam').textContent='📷 Cámara en vivo';
+}
+function onLectura(txt){
+  const now = Date.now();
+  // exige 2 lecturas iguales seguidas: evita códigos mal leídos (dígitos cambiados)
+  const c = S.cand || {};
+  if (c.v === txt && now - c.t < 1500) c.n++; else { c.v = txt; c.n = 1; }
+  c.t = now; S.cand = c;
+  if (c.n < 2) return;
+  S.cand = {};
+  if (txt === S.ultimo.c && now - S.ultimo.t < 2500) return;   // evita contar dos veces la misma lectura
+  S.ultimo = {c:txt, t:now};
+  try { S.cam.pause(true); } catch(e){}
+  procesar(txt, true);
+}
+function resumeCam(){ if (S.cam && S.camOn) { try { S.cam.resume(); } catch(e){} } }
+async function leerFoto(input){
+  const f = input.files[0]; if (!f) return;
+  toast('Leyendo código…', 8000);
+  try { const txt = await decodificarFoto(f); toast('Código: '+txt, 1200); procesar(txt, true); }
+  catch(e){ beep(false); toast('No pude leer el código. Toma la foto a unos 15 cm, con las barras horizontales y sin reflejo.', 5000); }
+  input.value='';
+}
+// Las fotos de celular son enormes (12 MP): se prueban versiones reducidas, recortadas y rotadas.
+async function decodificarFoto(file){
+  S.lectorFoto = S.lectorFoto || new Html5Qrcode('reader-file', {formatsToSupport:FORMATOS(), experimentalFeatures:{useBarCodeDetectorIfSupported:true}, verbose:false});
+  const img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = URL.createObjectURL(file); });
+  const W = img.naturalWidth, H = img.naturalHeight;
+  const intentos = [
+    {w:1280, c:1}, {w:1280, c:0.6}, {w:900, c:1}, {w:1600, c:0.45},
+    {w:9999, c:0.35}, {w:9999, c:0.5}, {w:1280, c:1, r:90}, {w:1280, c:0.6, r:90}, {w:700, c:1}
+  ];
+  for (const t of intentos) {
+    const cw = W * t.c, ch = H * t.c, sx = (W - cw) / 2, sy = (H - ch) / 2;
+    const esc = Math.min(1, t.w / Math.max(cw, ch));
+    const cv = document.createElement('canvas');
+    const dw = Math.round(cw * esc), dh = Math.round(ch * esc);
+    const ctx = cv.getContext('2d');
+    if (t.r) { cv.width = dh; cv.height = dw; ctx.translate(dh, 0); ctx.rotate(Math.PI / 2); }
+    else { cv.width = dw; cv.height = dh; }
+    ctx.drawImage(img, sx, sy, cw, ch, 0, 0, dw, dh);
+    const blob = await new Promise(r => cv.toBlob(r, 'image/jpeg', 0.92));
+    try { const txt = await S.lectorFoto.scanFile(new File([blob], 'f.jpg', {type:'image/jpeg'}), false); URL.revokeObjectURL(img.src); return txt; }
+    catch(e){ /* siguiente intento */ }
+  }
+  URL.revokeObjectURL(img.src);
+  throw new Error('sin código');
+}
+
+// ======================= DIFERENCIAS =======================
+function calcDif(){
+  const filas = [];
+  S.prods.forEach(p=>{
+    const hoy = stockSis(p), sis = stockRef(p), fis = totalDe(p.cod), c = contado(p.cod), mov = sis - hoy;
+    filas.push({cod:p.cod, desc:p.desc, estado:p.estado, sis, fis, dif:fis-sis, precio:p.precio, contado:c, extra:false, lugares:lugaresDe(p.cod),
+      hoy, mov, esperado:fis-mov, baseAl: mov ? (p.baseAl||'') : ''});
+  });
+  const claves = new Set(Object.keys(S.srvTot)); S.cola.forEach(x=>{ if (propio(x)) claves.add(clave(x)); });
+  claves.forEach(k=>{
+    if (S.byCod[k]) return;
+    const fis = totalDe(k); if (!fis) return;
+    const info = S.srvTot[k] || {}; const loc = S.cola.find(x=>clave(x)===k) || {};
+    filas.push({cod:k.startsWith('B:')?'':k, barra:info.b||loc.barra||'', desc:info.d||loc.desc||'', estado:'', sis:0, fis, dif:fis, precio:0, contado:true, extra:true, lugares:lugaresDe(k), hoy:0, mov:0, esperado:fis, baseAl:''});
+  });
+  return filas;
+}
+function verDif(){
+  stopCam(); show('dif'); pintarDif();
+  const b = $('btn-cerrar'); b.style.display=''; b.disabled=false; delete b.dataset.ok;
+  b.textContent='🔒 CERRAR INVENTARIO Y GENERAR HOJA DE DIFERENCIAS'; $('cierre').innerHTML='';
+}
+function volverConteo(){ show('conteo'); S.origen=''; enfocar('codigo'); }
+function pintarDif(){
+  const f = S.difs = calcDif();
+  const falt = f.filter(x=>x.dif<0), sobr = f.filter(x=>x.dif>0), noc = f.filter(x=>!x.contado);
+  const sum = (a,fn)=>a.reduce((s,x)=>s+fn(x),0);
+  $('tiles').innerHTML = `
+    <div class="tile"><span class="muted">Con diferencia</span><b>${falt.length+sobr.length}</b><span class="muted">de ${f.length}</span></div>
+    <div class="tile"><span class="muted">Faltantes</span><b class="neg">${fmtN(sum(falt,x=>x.dif))} u</b><span class="muted">${fmt$(sum(falt,x=>x.dif*x.precio))}</span></div>
+    <div class="tile"><span class="muted">Sobrantes</span><b class="pos">+${fmtN(sum(sobr,x=>x.dif))} u</b><span class="muted">${fmt$(sum(sobr,x=>x.dif*x.precio))}</span></div>
+    <div class="tile"><span class="muted">No contados</span><b>${noc.length}</b><span class="muted">quedan en 0</span></div>`;
+  const filtros = {dif:['Con diferencia',x=>x.dif!==0], falt:['Faltantes',x=>x.dif<0], sobr:['Sobrantes',x=>x.dif>0], noc:['No contados',x=>!x.contado], todos:['Todos',x=>true]};
+  $('chips').innerHTML = Object.entries(filtros).map(([k,[t]])=>`<span class="chip ${S.filtro===k?'on':''}" onclick="S.filtro='${k}';pintarDif()">${t}</span>`).join('');
+  const vis = f.filter(filtros[S.filtro][1]).sort((a,b)=>Math.abs(b.dif*b.precio)-Math.abs(a.dif*a.precio) || Math.abs(b.dif)-Math.abs(a.dif));
+  $('tabla').innerHTML = `<tr><th>Cod</th><th>Producto</th><th class="n">Sis*</th><th class="n">Fís</th><th class="n">Dif</th></tr>` +
+    (vis.map(x=>`<tr onclick="recontar('${esc(x.cod)}')" style="cursor:pointer"><td>${esc(x.cod||x.barra)}</td>
+      <td>${esc(x.desc)}${x.extra?' <span class="badge warn">fuera maestro</span>':''}${!x.contado?' <span class="badge">no contado</span>':''}${x.lugares?`<div class="muted">📍 ${esc(x.lugares)}</div>`:''}${x.mov?`<div class="muted">🔄 Sistema hoy ${fmtN(x.hoy)} (${x.mov>0?'salieron '+fmtN(x.mov):'entraron '+fmtN(-x.mov)} después de contar) · físico esperado hoy ${fmtN(x.esperado)}</div>`:''}</td>
+      <td class="n">${fmtN(x.sis)}</td><td class="n">${fmtN(x.fis)}</td>
+      <td class="n ${x.dif<0?'neg':x.dif>0?'pos':''}">${x.dif>0?'+':''}${fmtN(x.dif)}</td></tr>`).join('')
+     || '<tr><td colspan="5" class="muted">Nada en este filtro 🎉</td></tr>');
+}
+function recontar(cod){ const p = S.byCod[cod]; if (!p) return; show('conteo'); S.origen=''; S.actual={prod:p, barra:''}; renderPanel(true); setTimeout(()=>enfocar('cant', true),50); }
+
+function exportarXLSX(){
+  const f = (S.difs && S.difs.length) ? S.difs : calcDif();
+  const data = f.map(x=>({Cod:x.cod, Barra:x.barra||'', Descriptor:x.desc, Estado:x.estado, 'Stock sistema':x.sis,
+    'Conteo físico':x.fis, Diferencia:x.dif, 'Precio lista':x.precio, 'Dif. valorizada':x.dif*x.precio,
+    Observación: x.extra?'Fuera del maestro':(!x.contado?'No contado':''), Lugares: x.lugares||'',
+    'Stock sistema hoy': x.hoy, 'Movimiento desde el conteo (+entró / −salió)': x.mov?-x.mov:0, 'Físico esperado hoy': x.esperado}));
+  try {
+    const ws = XLSX.utils.json_to_sheet(data); const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, 'Diferencias');
+    XLSX.writeFile(wb, `Diferencias Lab ${S.inv.codLab} ${new Date().toISOString().slice(0,10)}.xlsx`);
+  } catch(e){ toast('Descarga bloqueada aquí; al cerrar se genera la hoja en Google Sheets.', 5000); }
+}
+
+async function cerrarInv(){
+  const b = $('btn-cerrar');
+  if (!b.dataset.ok) { b.dataset.ok='1'; b.textContent='¿Seguro? Toca de nuevo para CERRAR'; setTimeout(()=>{delete b.dataset.ok; b.textContent='🔒 CERRAR INVENTARIO Y GENERAR HOJA DE DIFERENCIAS';},5000); return; }
+  b.disabled = true; b.textContent='Enviando registros pendientes…';
+  for (let i=0; i<10 && S.cola.length; i++) { await flush(); if (S.cola.length) await new Promise(r=>setTimeout(r,1500)); }
+  if (S.cola.length) { b.disabled=false; b.textContent='🔒 CERRAR INVENTARIO Y GENERAR HOJA DE DIFERENCIAS'; return toast('Hay registros sin enviar. Revisa la conexión.', 5000); }
+  b.textContent='Generando hoja…';
+  try {
+    const r = await api('cerrar', S.inv.id);
+    pararTimer(); LS.set('ultimoInv', null);
+    $('cierre').innerHTML = `<div class="card"><b>✅ Inventario cerrado.</b><p>La hoja de diferencias quedó en tu Google Sheet.</p>
+      <a class="btn full" href="${esc(r.url)}" target="_blank">Abrir hoja de diferencias</a>
+      <button class="amb full" onclick="reabrir('${esc(S.inv.id)}')">➕ Reabrir para seguir contando (faltan lugares)</button>
+      <button class="sec full" onclick="exportarXLSX()">⬇️ Descargar Excel</button>
+      <button class="sec full" onclick="document.getElementById('cierre').innerHTML='';irInicio()">Volver al inicio</button></div>`;
+    b.style.display='none';
+  } catch(e){ b.disabled=false; b.textContent='🔒 CERRAR INVENTARIO Y GENERAR HOJA DE DIFERENCIAS'; toast('Error: '+e.message, 5000); }
+}
+
+
+// ======================= AVANCE DE LA FARMACIA =======================
+const pctTxt = (a, b) => b ? Math.round(a / b * 100) : 0;
+async function cargarResumen(){
+  try {
+    const r = S.resumen = await api('resumen');
+    const g = r.global, p = pctTxt(g.prodsCont, g.prods);
+    $('avance-card').innerHTML = `<div class="fila"><div style="flex:2"><div class="muted">Avance de la farmacia</div>
+        <div class="pct">${p}%</div></div>
+        <div style="flex:3;font-size:14px"><b>${fmtN(g.prodsCont)}</b> de ${fmtN(g.prods)} productos con stock contados<br>
+        <b>${fmtN(g.unidCont)}</b> de ${fmtN(g.unid)} unidades<br>
+        Laboratorios: ${g.labsAbiertos} en curso · ${g.labsCerrados} cerrados · ${g.labs} en total</div></div>
+      <div class="bar big"><i style="width:${p}%"></i></div>
+      ${r.stock ? `<div class="muted">Stock sistema al ${esc(r.stock.fecha)}</div>` : '<div class="muted">Sube el maestro completo para ver el total de la farmacia.</div>'}
+      <button class="full" onclick="verAvance()">📊 Ver avance por laboratorio</button>`;
+    pintarBarrasInicio();
+  } catch(e){ $('avance-card').innerHTML = `<span class="muted">No se pudo cargar el avance (${esc(e.message)})</span>`; }
+}
+function pintarBarrasInicio(){
+  if (!S.resumen) return;
+  S.resumen.labs.forEach(l => {
+    if (!l.inv) return;
+    const b = $('barinv-'+l.inv.id), t = $('txtinv-'+l.inv.id);
+    if (b) b.style.width = pctTxt(l.inv.contados, l.inv.total)+'%';
+    if (t) t.textContent = `${l.inv.contados}/${l.inv.total} productos con stock (${pctTxt(l.inv.contados, l.inv.total)}%) · faltan ${l.inv.total - l.inv.contados}`;
+  });
+}
+function verAvance(){
+  show('avance'); header('AVANCE POR LABORATORIO', '👤 '+S.user.nombre);
+  S.avFiltro = S.avFiltro || 'curso';
+  if (!S.resumen) return cargarResumen().then(pintarAvance);
+  pintarAvance(); cargarResumen().then(pintarAvance);
+}
+function pintarAvance(){
+  const r = S.resumen; if (!r) return;
+  const g = r.global;
+  $('av-tiles').innerHTML = `
+    <div class="tile"><span class="muted">Productos contados</span><b>${pctTxt(g.prodsCont,g.prods)}%</b><span class="muted">${fmtN(g.prodsCont)} / ${fmtN(g.prods)}</span></div>
+    <div class="tile"><span class="muted">Unidades contadas</span><b>${fmtN(g.unidCont)}</b><span class="muted">de ${fmtN(g.unid)}</span></div>
+    <div class="tile"><span class="muted">Labs en curso / cerrados</span><b>${g.labsAbiertos} / ${g.labsCerrados}</b><span class="muted">de ${g.labs}</span></div>
+    <div class="tile"><span class="muted">Stock sistema</span><b style="font-size:15px">${esc(r.stock ? r.stock.fecha.replace(/^Al /,'') : 'sin cargar')}</b></div>`;
+  const F = {curso:['En curso', l=>l.inv&&l.inv.estado==='Abierto'], pend:['Sin contar', l=>!l.inv], cerr:['Cerrados', l=>l.inv&&l.inv.estado!=='Abierto'], todos:['Todos', l=>true]};
+  $('av-chips').innerHTML = Object.entries(F).map(([k,[t,f]])=>`<span class="chip ${S.avFiltro===k?'on':''}" onclick="S.avFiltro='${k}';pintarAvance()">${t} (${r.labs.filter(f).length})</span>`).join('');
+  const q = norm($('av-q').value).trim();
+  const vis = r.labs.filter(F[S.avFiltro][1]).filter(l => !q || norm(l.lab+' '+l.codLab).includes(q))
+    .sort((a,b) => (b.inv&&b.inv.estado==='Abierto') - (a.inv&&a.inv.estado==='Abierto') || b.unid - a.unid);
+  $('av-lista').innerHTML = vis.slice(0, 300).map(l => {
+    const i = l.inv, p = i ? pctTxt(i.contados, i.total) : 0;
+    const estado = !i ? '<span class="badge">sin contar</span>' : i.estado==='Abierto' ? '<span class="badge ok">en curso</span>' : `<span class="badge">cerrado ${esc(i.cerrado.slice(0,10))}</span>`;
+    const btn = !i ? `<button class="sec" onclick="iniciarLab('${esc(l.codLab)}', this)">Iniciar</button>`
+      : i.estado==='Abierto' ? `<button onclick="abrir('${esc(i.id)}')">Contar ▶</button>`
+      : `<button class="amb" onclick="reabrir('${esc(i.id)}')">Reabrir</button>`;
+    return `<div class="it"><div style="flex:1"><b>Lab ${esc(l.codLab)} · ${esc(l.lab)}</b> ${estado}
+      <div class="bar"><i style="width:${p}%"></i></div>
+      <div class="muted">${i ? `${i.contados}/${i.total} productos (${p}%) · ${fmtN(i.unidCont)}/${fmtN(i.unidSis)} u` : `${l.prods} productos · ${fmtN(l.unid)} u en sistema`}</div></div>
+      ${btn}</div>`; }).join('') || '<span class="muted">Nada en este filtro</span>';
+}
+async function iniciarLab(codLab, btn){
+  btn.disabled = true; btn.textContent = 'Creando…';
+  try { const id = await api('crearDesdeStock', codLab); S.resumen = null; abrir(id); }
+  catch(e){ btn.disabled = false; btn.textContent = 'Iniciar'; toast('Error: '+e.message, 5000); }
+}
+
+// ======================= FALTAN POR CONTAR (con foto) =======================
+function verFaltan(){ stopCam(); show('faltan'); S.ftFiltro = S.ftFiltro || 'faltan'; pintarFaltan(); }
+function pintarFaltan(){
+  const conStock = S.prods.filter(p => stockSis(p) > 0);
+  const faltan = conStock.filter(p => !contado(p.cod));
+  const sinStock = S.prods.filter(p => stockSis(p) <= 0 && !contado(p.cod));
+  const hechos = S.prods.filter(p => contado(p.cod));
+  const n = conStock.length - faltan.length, p = pctTxt(n, conStock.length);
+  $('ft-head').innerHTML = `<div class="fila"><div><div class="muted">Lab ${esc(S.inv.codLab)} · ${esc(S.inv.lab)}</div><div class="pct">${p}%</div></div>
+      <div style="font-size:14px"><b>${n}</b> de ${conStock.length} productos con stock contados<br>Faltan <b>${faltan.length}</b> productos · ${fmtN(faltan.reduce((a,x)=>a+stockSis(x),0))} u en sistema</div></div>
+    <div class="bar big"><i style="width:${p}%"></i></div>`;
+  const F = {faltan:['Faltan', faltan], sin:['Sin stock en sistema', sinStock], hechos:['Contados', hechos]};
+  $('ft-chips').innerHTML = Object.entries(F).map(([k,[t,l]])=>`<span class="chip ${S.ftFiltro===k?'on':''}" onclick="S.ftFiltro='${k}';pintarFaltan()">${t} (${l.length})</span>`).join('');
+  const lista = F[S.ftFiltro][1].slice().sort((a,b) => a.desc.localeCompare(b.desc));
+  $('ft-grid').innerHTML = lista.map(x => `<div class="pc" onclick="recontar('${esc(x.cod)}')">
+      <div class="ph" data-foto="${esc(x.cod)}">📦</div>
+      <b>${esc(x.desc)}</b><div class="muted">Cod ${esc(x.cod)}${S.ciego ? '' : ' · sistema '+fmtN(stockSis(x))}${S.ftFiltro==='hechos' ? ' · contado '+fmtN(totalDe(x.cod)) : ''}</div></div>`).join('')
+    || '<p class="muted">🎉 No queda nada en esta lista.</p>';
+  observarFotos();
+}
+// Carga de fotos por lote solo de las tarjetas visibles
+let FOTO_OBS = null; const FOTO_Q = new Set(); let fotoTimer = null;
+function observarFotos(){
+  if (FOTO_OBS) FOTO_OBS.disconnect();
+  const cajas = document.querySelectorAll('#ft-grid [data-foto]');
+  if (!('IntersectionObserver' in window)) { pedirFotos([...cajas].slice(0,40).map(e=>e.dataset.foto)); return; }
+  FOTO_OBS = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { FOTO_OBS.unobserve(e.target); pedirFotos([e.target.dataset.foto]); } }), {rootMargin:'200px'});
+  cajas.forEach(c => { if (c.dataset.foto in S.fotos && S.fotos[c.dataset.foto]) pintarFotoCaja(c.dataset.foto); else FOTO_OBS.observe(c); });
+}
+function pedirFotos(cods){ cods.forEach(c => { if (!(c in S.fotos)) FOTO_Q.add(c); else pintarFotoCaja(c); }); if (!fotoTimer) fotoTimer = setTimeout(flushFotos, 150); }
+async function flushFotos(){
+  fotoTimer = null;
+  const lote = [...FOTO_Q].slice(0, 12); lote.forEach(c => { FOTO_Q.delete(c); S.fotos[c] = null; });
+  if (!lote.length) return;
+  try {
+    const r = await api('imagenes', lote, 6);
+    lote.forEach(c => {
+      if (r[c] === 'pend') { delete S.fotos[c]; FOTO_Q.add(c); }
+      else if (r[c]) { S.fotos[c] = r[c]; pintarFotoCaja(c); }
+    });
+  } catch(e){ lote.forEach(c => delete S.fotos[c]); return; }
+  if (FOTO_Q.size) fotoTimer = setTimeout(flushFotos, 200);
+}
+function pintarFotoCaja(cod){
+  const f = S.fotos[cod];
+  document.querySelectorAll(`[data-foto="${CSS.escape(cod)}"]`).forEach(e => {
+    if (f && f.url) e.innerHTML = `<img loading="lazy" src="${esc(f.url)}?sw=200&sh=200&sm=fit" onerror="this.onerror=null;this.src='${esc(f.url)}'" alt="">`;
+  });
+}
+
+// ======================= PLANO =======================
+const PLANO_URL = IN_GAS ? 'https://inventario-1088.netlify.app/plano.png' : 'plano.png';
+let ZOOM = 1;
+function verPlano(){ const i = $('plano-img'); if (!i.src) i.src = PLANO_URL; ZOOM = TACTIL ? 2 : 1; i.style.width = (ZOOM*100)+'%'; $('plano-modal').style.display = 'block'; }
+function cerrarPlano(){ $('plano-modal').style.display = 'none'; }
+function zoomPlano(d){ ZOOM = Math.min(4, Math.max(1, ZOOM + d)); $('plano-img').style.width = (ZOOM*100)+'%'; }
+
+// ======================= ADMINISTRACIÓN DE OPERARIOS =======================
+async function verOperarios(){
+  show('operarios'); header('OPERARIOS', '👤 '+S.user.nombre);
+  try { pintarOperarios(await api('usuarios')); } catch(e){ toast('Error: '+e.message, 4000); }
+}
+function pintarOperarios(us){
+  $('op-lista').innerHTML = us.map(u => `<div class="it"><div><b>${u.rol==='admin'?'⭐ ':''}${esc(u.nombre)}</b>
+      <div class="muted">${u.rol}${u.qf?' · acceso a Controlados':''}${u.activo?'':' · desactivado'}</div></div>
+    <div class="fila" style="flex:0 0 auto;gap:6px"><button class="${u.qf?'rojo':'sec'}" style="padding:10px" onclick="qfOperario(decodeURIComponent('${encodeURIComponent(u.nombre)}'), ${!u.qf})">🔒 ${u.qf?'QF':'no QF'}</button>
+    <button class="${u.activo?'sec':''}" style="padding:10px" onclick="activarOperario(decodeURIComponent('${encodeURIComponent(u.nombre)}'), ${!u.activo})">${u.activo?'Desactivar':'Activar'}</button></div></div>`).join('')
+    || '<span class="muted">Aún no hay operarios.</span>';
+}
+async function guardarOperario(){
+  try {
+    pintarOperarios(await api('guardarUsuario', {nombre:$('op-nombre').value.trim(), pin:$('op-pin').value.trim(), rol:$('op-rol').value}));
+    $('op-nombre').value = ''; $('op-pin').value = ''; toast('Operario guardado');
+  } catch(e){ toast(e.message, 4000); }
+}
+async function qfOperario(nombre, qf){
+  try { pintarOperarios(await api('guardarUsuario', {nombre, qf})); toast(qf ? nombre+' ahora ve Controlados (al volver a ingresar)' : nombre+' ya no ve Controlados'); } catch(e){ toast(e.message, 4000); }
+}
+async function activarOperario(nombre, activo){
+  try { pintarOperarios(await api('guardarUsuario', {nombre, activo})); } catch(e){ toast(e.message, 4000); }
+}
+
+// Lectores USB/Bluetooth escriben el código + Enter en el campo: ya lo maneja el formulario.
+document.addEventListener('visibilitychange', ()=>{ if (!document.hidden) { flush(); tick(); } });
+window.addEventListener('online', flush);
+init();
+</script>
+</body>
+</html>
