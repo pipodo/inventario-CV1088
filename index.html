@@ -293,7 +293,7 @@
 <script>
 // Si alojas este mismo archivo fuera de Google (Netlify, GitHub Pages) para tener cámara en vivo,
 // puedes dejar aquí la URL /exec o escribirla en la pantalla de configuración.
-const APP_VERSION = '2026-12-05q';
+const APP_VERSION = '2026-12-05r';
 const API_URL_DEFAULT = 'https://script.google.com/macros/s/AKfycbw7Y3pu2TLYSuIE4_YFzgK6nmKO8RQVVMMq1TaYM-UpfzIM_kQZsyVJPFv2mkEYvS952Q/exec';
 
 // ======================= ESTADO =======================
@@ -1465,6 +1465,14 @@ const RCD = [];
 function rcReg(o){ RCD.push(o); return RCD.length - 1; }
 function puedeReconteoPanel(){ return !!(S.user && S.user.qf && S.panel && S.panel.ciclo && S.panel.ciclo.actual); }
 function puedeReconteoAqui(p){ return !!(p && p.cod && !p.externo && !p.inv && S.inv && !/^CTRL-/.test(S.inv.id)); }
+// QF y administradores (código personal) pueden ingresar el reconteo sin escanear
+function puedeManualRc(){ return !!(S.user && !S.user.maestra && (S.user.qf || S.user.rol === 'admin')); }
+function rcManual(){
+  const r = S.rc; if (!r) return;
+  r.manual = true; r.barra = ''; rcStopCam();
+  $('rc-ok').innerHTML = '<div class="badge warn">✍️ Ingreso manual sin escaneo (queda registrado con tu nombre)</div>';
+  rcBoton();
+}
 function reconteoPanel(i){ const o = RCD[i]; if (o) abrirReconteo(Object.assign({origen:'panel'}, o)); }
 function reconteoDesdeConteo(){
   const a = S.actual; if (!a || !a.prod) return;
@@ -1501,6 +1509,7 @@ function abrirReconteo(o){
     <input id="rc-lector" placeholder="…o pasa el lector de códigos aquí" autocomplete="off" style="margin-top:6px"
       onkeydown="rcTecla(event)" onpaste="return false" ondrop="return false">
     <p class="muted" style="font-size:12px;margin:4px 2px">El código no se puede escribir a mano: debe leerse del envase.</p>
+    ${puedeManualRc()?`<button class="sec full" style="margin:2px 0 8px" onclick="rcManual()">✍️ Ingresar sin escanear (QF / administrador)</button>`:''}
     <button class="full" id="rc-guardar" onclick="guardarReconteo()" disabled>✔ Guardar reconteo</button>
     <button class="sec full" style="margin-top:8px" onclick="cerrarReconteo()">Cancelar</button>`;
   cargarFoto(r.cod, 'rc-foto');
@@ -1510,10 +1519,10 @@ function abrirReconteo(o){
 function rcPaso(d){ const e = $('rc-total'); e.value = Math.max(0, (Number(e.value)||0) + d); rcBoton(); }
 function rcTotal(){ const v = $('rc-total') ? $('rc-total').value : ''; const n = Number(v);
   return v === '' || !isFinite(n) || n < 0 || Math.floor(n) !== n || n > 99999 ? null : n; }
-function rcBoton(){ const b = $('rc-guardar'); if (b && S.rc) b.disabled = !(S.rc.barra && rcTotal() !== null); }
+function rcBoton(){ const b = $('rc-guardar'); if (b && S.rc) b.disabled = !((S.rc.barra || S.rc.manual) && rcTotal() !== null); }
 function rcLeido(txt, previo){
   const r = S.rc; if (!r) return;
-  r.barra = String(txt).trim();
+  r.barra = String(txt).trim(); r.manual = false;
   if (!previo) beep(true);
   $('rc-ok').innerHTML = `<div class="badge ok">✅ Código leído${previo?' al escanear el producto':''}: ${esc(r.barra)}</div>`;
   rcBoton();
@@ -1568,14 +1577,14 @@ async function guardarReconteo(){
   const r = S.rc; if (!r) return;
   const total = rcTotal();
   if (total === null) return toast('Ingresa el total físico');
-  if (!r.barra) return toast('Escanea el código del producto');
+  if (!r.barra && !r.manual) return toast('Escanea el código del producto');
   const b = $('rc-guardar'); b.disabled = true; b.textContent = 'Guardando…';
   try {
     if (r.origen === 'conteo') {                    // primero se envían los registros pendientes de este equipo
       for (let i = 0; i < 4 && S.cola.length; i++) { await flush(); if (S.cola.length) await new Promise(ok => setTimeout(ok, 1500)); }
       if (S.cola.length) throw new Error('hay registros sin enviar en este equipo; espera la conexión');
     }
-    const x = await api('reconteo', {cod:r.cod, barra:r.barra, total, origen:r.origen, inv:r.inv||'', codLab:r.codLab||'',
+    const x = await api('reconteo', {cod:r.cod, barra:r.manual ? '' : r.barra, manual:!!r.manual, total, origen:r.origen, inv:r.inv||'', codLab:r.codLab||'',
       desc:r.desc, sis:r.sis, lugar:r.origen === 'conteo' ? (S.lugar||'') : ''});
     beep(true); await rcStopCam(); r.hecho = x;
     $('hist-body').innerHTML = `<div class="fila"><b style="flex:4;font-size:18px">✅ Reconteo guardado</b><button class="rojo" style="flex:0 0 52px" onclick="cerrarReconteo()">✕</button></div>
@@ -1585,7 +1594,7 @@ async function guardarReconteo(){
         <div><div class="muted">Sistema</div><div class="big">${fmtN(x.sistema)}</div></div>
         <div><div class="muted">Diferencia</div><div class="big ${x.dif<0?'neg':x.dif>0?'pos':''}">${x.dif>0?'+':''}${fmtN(x.dif)}</div></div></div>`}
       ${x.reabierto?'<div class="badge warn">El inventario de ese laboratorio estaba cerrado y se reabrió. Ciérralo de nuevo para generar su hoja DIF actualizada.</div>':''}
-      <p class="muted" style="font-size:12px">Queda registrado en la hoja Reconteos con tu nombre, la hora y el código escaneado.</p>
+      <p class="muted" style="font-size:12px">Queda registrado en la hoja Reconteos con tu nombre y la hora${x.manual?' como ingreso manual (sin escaneo)':' y el código escaneado'}.</p>
       <button class="full" onclick="cerrarReconteo()">Listo</button>`;
   } catch(e){
     beep(false); b.disabled = false; b.textContent = '✔ Guardar reconteo';
