@@ -62,6 +62,9 @@
   .pc b{display:block;margin-top:6px;font-size:13px;line-height:1.25}
   .usr{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}
   #plano-modal{display:none;position:fixed;inset:0;background:#1d2421;z-index:30}
+  #hist-modal{display:none;position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:31;overflow:auto;-webkit-overflow-scrolling:touch;padding:12px}
+  #hist-modal .card{max-width:760px;margin:0 auto}
+  .htab{width:100%;border-collapse:collapse;font-size:13px}.htab th{position:static;background:#f6f8f7}.htab th,.htab td{padding:6px 4px;white-space:nowrap;border-bottom:1px solid #e3e8e5;text-align:right}.htab th:first-child,.htab td:first-child{text-align:left}
   #plano-scroll{position:absolute;top:64px;bottom:0;left:0;right:0;overflow:auto;-webkit-overflow-scrolling:touch}
   .foto{display:flex;justify-content:center;margin:8px 0}
   .foto img{max-height:150px;max-width:100%;border-radius:10px;background:#fff}
@@ -250,12 +253,13 @@
   </div>
   <div id="plano-scroll"><img id="plano-img" alt="Plano" style="width:100%;max-width:none;background:#fff;display:block"></div>
 </div>
+<div id="hist-modal"><div class="card" id="hist-body"></div></div>
 <div id="toast"></div>
 
 <script>
 // Si alojas este mismo archivo fuera de Google (Netlify, GitHub Pages) para tener cámara en vivo,
 // puedes dejar aquí la URL /exec o escribirla en la pantalla de configuración.
-const APP_VERSION = '2026-12-05j';
+const APP_VERSION = '2026-12-05k';
 const API_URL_DEFAULT = 'https://script.google.com/macros/s/AKfycbw7Y3pu2TLYSuIE4_YFzgK6nmKO8RQVVMMq1TaYM-UpfzIM_kQZsyVJPFv2mkEYvS952Q/exec';
 
 // ======================= ESTADO =======================
@@ -456,7 +460,7 @@ function parseMaestro(rows){
   const s = v => String(v==null?'':v).trim();
   const meta = {local:'', fecha:''};
   const labs = []; let lab = null;
-  let col = {cod:0, desc:1, estado:2, vendible:3, reserva:4, ecom:5, precio:7};
+  let col = {cod:0, desc:1, estado:2, vendible:3, reserva:4, ecom:5, precio:7, vunid:-1, vpesos:-1};
   for (let i=0;i<rows.length;i++){
     const r = rows[i] || [];
     const celdas = r.map(s);
@@ -472,6 +476,7 @@ function parseMaestro(rows){
       const f = (re, d) => { const k = celdas.findIndex(c=>re.test(c)); return k<0?d:k; };
       col.desc = f(/^descrip/i, col.desc); col.estado = f(/^estado/i, col.estado);
       col.vendible = f(/^stock/i, col.vendible); col.precio = f(/^precio/i, col.precio);
+      col.vunid = f(/^vtas?\.?\s*en\s*unid/i, -1); col.vpesos = f(/^vtas?\.?\s*en\s*\$/i, -1);
       const sub = (rows[i+1]||[]).map(s);             // sub-encabezados Vendible/Reserva/E-Commerce
       const g = (re, d) => { const k = sub.findIndex(c=>re.test(c)); return k<0?d:k; };
       col.vendible = g(/^vendible/i, col.vendible); col.reserva = g(/^reserva/i, col.vendible+1); col.ecom = g(/^e-?commerce/i, col.vendible+2);
@@ -482,7 +487,8 @@ function parseMaestro(rows){
       const n = k => { const x = r[k]; if (typeof x === 'number') return x;
         const v = Number(String(x==null?'':x).replace(/\./g,'').replace(',','.')); return isFinite(v)?v:0; };
       lab.productos.push({cod:celdas[0], desc:celdas[col.desc], estado:celdas[col.estado],
-        vendible:n(col.vendible), reserva:n(col.reserva), ecom:n(col.ecom), precio:n(col.precio)});
+        vendible:n(col.vendible), reserva:n(col.reserva), ecom:n(col.ecom), precio:n(col.precio),
+        vunid: col.vunid<0?0:n(col.vunid), vpesos: col.vpesos<0?0:n(col.vpesos)});
     }
   }
   return {meta, labs: labs.filter(l=>l.productos.length)};
@@ -620,7 +626,7 @@ async function importarCtrl(btn){
 
 async function importarStock(btn){
   const res = S.parsed; const filas = [];
-  res.labs.forEach(l => l.productos.forEach(p => filas.push([l.codLab, l.lab, p.cod, p.desc, p.estado, p.vendible, p.reserva, p.ecom, p.precio, 0])));
+  res.labs.forEach(l => l.productos.forEach(p => filas.push([l.codLab, l.lab, p.cod, p.desc, p.estado, p.vendible, p.reserva, p.ecom, p.precio, p.vunid||0, p.vpesos||0])));
   const chk = $('chk-abiertos'); const actualizar = !!(chk && chk.checked); const L = 2000;
   btn.disabled = true;
   try {
@@ -629,7 +635,7 @@ async function importarStock(btn){
       btn.textContent = `Actualizando… ${Math.round(i/filas.length*100)}%`;
       r = await api('importarStock', filas.slice(i, i+L), i===0, i+L>=filas.length, {labs:res.labs.length, fecha:res.meta.fecha, local:res.meta.local}, actualizar);
     }
-    toast(`Stock actualizado: ${fmtN(r.total)} productos${r.abiertos?` · ${r.abiertos} inventario(s) en curso actualizados`:''}`, 5000);
+    toast(`Stock actualizado: ${fmtN(r.total)} productos${r.abiertos?` · ${r.abiertos} inventario(s) en curso actualizados`:''}${r.historial?` · 📈 historial de ${fmtN(r.historial)} productos escaneados`:''}`, 6000);
     $('preview').innerHTML=''; irInicio();
   } catch(e){ btn.disabled=false; btn.textContent='Reintentar'; toast('Error: '+e.message, 5000); }
 }
@@ -940,6 +946,7 @@ function renderPanel(flash){
       <button type="submit" class="full">✔ SUMAR AL CONTEO</button>
     </form>
     <div class="fila"><button class="sec" onclick="fijarTotal()">Fijar como total</button>
+      ${p.cod?`<button class="sec" onclick="verHistorial('${esc(p.cod)}')">📈 Historial</button>`:''}
       <button class="sec" onclick="limpiarPanel()">Otro producto</button></div>
   </div>`;
   cargarFoto(p.cod, 'foto-prod');
@@ -1086,19 +1093,28 @@ function verDif(){
 function volverConteo(){ show('conteo'); S.origen=''; enfocar('codigo'); }
 function pintarDif(){
   const f = S.difs = calcDif();
-  const falt = f.filter(x=>x.dif<0), sobr = f.filter(x=>x.dif>0), noc = f.filter(x=>!x.contado);
+  // Contados y no contados van por separado: un no contado no es un faltante confirmado
+  const cont = f.filter(x=>x.contado), noc = f.filter(x=>!x.contado);
+  const falt = cont.filter(x=>x.dif<0), sobr = cont.filter(x=>x.dif>0);
+  const nocSt = noc.filter(x=>x.sis>0);
   const sum = (a,fn)=>a.reduce((s,x)=>s+fn(x),0);
   $('tiles').innerHTML = `
-    <div class="tile"><span class="muted">Con diferencia</span><b>${falt.length+sobr.length}</b><span class="muted">de ${f.length}</span></div>
+    <div style="grid-column:1/-1;font-weight:700;margin-top:2px">✅ Contados · ${fmtN(cont.length)} productos</div>
+    <div class="tile"><span class="muted">Con diferencia</span><b>${falt.length+sobr.length}</b><span class="muted">de ${cont.length} contados</span></div>
     <div class="tile"><span class="muted">Faltantes</span><b class="neg">${fmtN(sum(falt,x=>x.dif))} u</b><span class="muted">${fmt$(sum(falt,x=>x.dif*x.precio))}</span></div>
     <div class="tile"><span class="muted">Sobrantes</span><b class="pos">+${fmtN(sum(sobr,x=>x.dif))} u</b><span class="muted">${fmt$(sum(sobr,x=>x.dif*x.precio))}</span></div>
-    <div class="tile"><span class="muted">No contados</span><b>${noc.length}</b><span class="muted">quedan en 0</span></div>`;
-  const filtros = {dif:['Con diferencia',x=>x.dif!==0], falt:['Faltantes',x=>x.dif<0], sobr:['Sobrantes',x=>x.dif>0], noc:['No contados',x=>!x.contado], todos:['Todos',x=>true]};
+    <div class="tile"><span class="muted">Neto contados</span><b class="${sum(cont,x=>x.dif*x.precio)<0?'neg':'pos'}">${fmt$(sum(cont,x=>x.dif*x.precio))}</b><span class="muted">${fmtN(sum(cont,x=>x.dif))} u</span></div>
+    <div style="grid-column:1/-1;font-weight:700;margin-top:6px">⏳ No contados · ${fmtN(noc.length)} productos</div>
+    <div class="tile"><span class="muted">Con stock en sistema</span><b>${fmtN(nocSt.length)}</b><span class="muted">de ${noc.length} sin contar</span></div>
+    <div class="tile"><span class="muted">Unidades en sistema</span><b class="neg">${fmtN(sum(noc,x=>x.sis))} u</b><span class="muted">sin verificar</span></div>
+    <div class="tile"><span class="muted">Valor sin verificar</span><b class="neg">${fmt$(sum(noc,x=>x.sis*x.precio))}</b><span class="muted">si quedaran en 0</span></div>`;
+  const filtros = {dif:['Con diferencia',x=>x.contado&&x.dif!==0], falt:['Faltantes',x=>x.contado&&x.dif<0], sobr:['Sobrantes',x=>x.contado&&x.dif>0],
+    noc:['No contados',x=>!x.contado&&x.sis>0], todos:['Todos',x=>true]};
   $('chips').innerHTML = Object.entries(filtros).map(([k,[t]])=>`<span class="chip ${S.filtro===k?'on':''}" onclick="S.filtro='${k}';pintarDif()">${t}</span>`).join('');
-  const vis = f.filter(filtros[S.filtro][1]).sort((a,b)=>Math.abs(b.dif*b.precio)-Math.abs(a.dif*a.precio) || Math.abs(b.dif)-Math.abs(a.dif));
+  const vis = f.filter((filtros[S.filtro]||filtros.dif)[1]).sort((a,b)=>(b.contado-a.contado) || Math.abs(b.dif*b.precio)-Math.abs(a.dif*a.precio) || Math.abs(b.dif)-Math.abs(a.dif));
   $('tabla').innerHTML = `<tr><th>Cod</th><th>Producto</th><th class="n">Sis*</th><th class="n">Fís</th><th class="n">Dif</th></tr>` +
     (vis.map(x=>`<tr onclick="recontar('${esc(x.cod)}')" style="cursor:pointer"><td>${esc(x.cod||x.barra)}</td>
-      <td>${esc(x.desc)}${x.extra?' <span class="badge warn">fuera maestro</span>':''}${!x.contado?' <span class="badge">no contado</span>':''}${x.lugares?`<div class="muted">📍 ${esc(x.lugares)}</div>`:''}${x.mov?`<div class="muted">🔄 Sistema hoy ${fmtN(x.hoy)} (${x.mov>0?'salieron '+fmtN(x.mov):'entraron '+fmtN(-x.mov)} después de contar) · físico esperado hoy ${fmtN(x.esperado)}</div>`:''}</td>
+      <td>${esc(x.desc)}${x.extra?' <span class="badge warn">fuera maestro</span>':''}${!x.contado?' <span class="badge">no contado</span>':''}${x.contado&&x.cod?` <a href="#" onclick="event.stopPropagation();verHistorial('${esc(x.cod)}');return false" title="Historial">📈</a>`:''}${x.lugares?`<div class="muted">📍 ${esc(x.lugares)}</div>`:''}${x.mov?`<div class="muted">🔄 Sistema hoy ${fmtN(x.hoy)} (${x.mov>0?'salieron '+fmtN(x.mov):'entraron '+fmtN(-x.mov)} después de contar) · físico esperado hoy ${fmtN(x.esperado)}</div>`:''}</td>
       <td class="n">${fmtN(x.sis)}</td><td class="n">${fmtN(x.fis)}</td>
       <td class="n ${x.dif<0?'neg':x.dif>0?'pos':''}">${x.dif>0?'+':''}${fmtN(x.dif)}</td></tr>`).join('')
      || '<tr><td colspan="5" class="muted">Nada en este filtro 🎉</td></tr>');
@@ -1107,7 +1123,7 @@ function recontar(cod){ const p = S.byCod[cod]; if (!p) return; show('conteo'); 
 
 function exportarXLSX(){
   const f = (S.difs && S.difs.length) ? S.difs : calcDif();
-  const data = f.map(x=>({Cod:x.cod, Barra:x.barra||'', Descriptor:x.desc, Estado:x.estado, 'Stock sistema':x.sis,
+  const data = f.slice().sort((a,b)=>b.contado-a.contado).map(x=>({Grupo: x.contado?'Contado':'No contado', Cod:x.cod, Barra:x.barra||'', Descriptor:x.desc, Estado:x.estado, 'Stock sistema':x.sis,
     'Conteo físico':x.fis, Diferencia:x.dif, 'Precio lista':x.precio, 'Dif. valorizada':x.dif*x.precio,
     Observación: x.extra?'Fuera del maestro':(!x.contado?'No contado':''), Lugares: x.lugares||'',
     'Stock sistema hoy': x.hoy, 'Movimiento desde el conteo (+entró / −salió)': x.mov?-x.mov:0, 'Físico esperado hoy': x.esperado}));
@@ -1253,6 +1269,64 @@ function pintarFotoCaja(cod){
 // ======================= PLANO =======================
 const PLANO_URL = IN_GAS ? 'https://inventario-1088.netlify.app/plano.png' : 'plano.png';
 let ZOOM = 1;
+// ======================= HISTORIAL POR PRODUCTO =======================
+async function verHistorial(cod){
+  const m = $('hist-modal'), b = $('hist-body');
+  b.innerHTML = '<p>Cargando historial…</p>'; m.style.display = 'block';
+  try { b.innerHTML = htmlHistorial(await api('historial', cod)); }
+  catch(e){ b.innerHTML = `<p>No se pudo cargar: ${esc(e.message)}</p><button class="sec full" onclick="cerrarHistorial()">Cerrar</button>`; }
+}
+function cerrarHistorial(){ $('hist-modal').style.display = 'none'; }
+// Flujo entre dos fotos: ventas del período (si "Vtas en unid." es acumulado del mes, se restan) y entradas estimadas
+function flujoHist(a, b){
+  const mismoMes = a && new Date(a.t).getMonth() === new Date(b.t).getMonth() && new Date(a.t).getFullYear() === new Date(b.t).getFullYear();
+  const vend = !a ? null : (mismoMes && b.vunid >= a.vunid ? b.vunid - a.vunid : b.vunid);
+  const dStock = a ? b.stock - a.stock : null;
+  const entr = (dStock === null || vend === null) ? null : Math.max(0, dStock + vend);
+  return {dStock, vend, entr};
+}
+function sparkHist(vals, color){
+  if (vals.length < 2) return '';
+  const W = 300, H = 60, mx = Math.max(...vals), mn = Math.min(...vals), r = (mx - mn) || 1;
+  const pts = vals.map((v,i) => `${(i/(vals.length-1)*(W-8)+4).toFixed(1)},${(H-6-(v-mn)/r*(H-12)).toFixed(1)}`).join(' ');
+  return `<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:60px"><polyline fill="none" stroke="${color}" stroke-width="2.5" points="${pts}"/>
+    ${vals.map((v,i)=>`<circle cx="${(i/(vals.length-1)*(W-8)+4).toFixed(1)}" cy="${(H-6-(v-mn)/r*(H-12)).toFixed(1)}" r="3" fill="${color}"/>`).join('')}</svg>`;
+}
+function htmlHistorial(h){
+  const f = h.fotos || [], c = h.conteos || [];
+  const u = f[f.length-1] || {};
+  const titulo = u.desc || (S.byCod && S.byCod[h.cod] && S.byCod[h.cod].desc) || '';
+  let out = `<div class="fila"><b style="flex:4;font-size:18px">📈 ${esc(titulo)}</b><button class="rojo" style="flex:0 0 52px" onclick="cerrarHistorial()">✕</button></div>
+    <div class="muted">Cod ${esc(h.cod)}${u.lab?' · Lab '+esc(u.lab):''}</div>`;
+  if (!f.length) out += `<p class="muted">Aún no hay fotos de stock para este producto. Se guardan cada vez que subes el stock completo (📁 Maestro con todos los laboratorios), solo para productos ya escaneados.</p>`;
+  else {
+    const p0 = f[0];
+    out += `<div class="fila" style="margin:10px 0">
+      <div><div class="muted">Stock sistema</div><div style="font-size:21px;font-weight:800">${fmtN(u.stock)}</div></div>
+      <div><div class="muted">Precio lista</div><div style="font-size:21px;font-weight:800">${fmt$(u.precio)}</div></div>
+      <div><div class="muted">Valor stock</div><div style="font-size:21px;font-weight:800">${fmt$(u.valor)}</div></div></div>`;
+    if (u.precio !== p0.precio && p0.precio) out += `<div class="badge warn">Precio ${u.precio>p0.precio?'subió':'bajó'} ${fmt$(Math.abs(u.precio-p0.precio))} (${((u.precio/p0.precio-1)*100).toFixed(1)}%) desde el ${new Date(p0.t).toLocaleDateString('es-CL')}</div>`;
+    if (f.length > 1) out += `<div class="muted" style="margin-top:8px">Stock sistema</div>${sparkHist(f.map(x=>x.stock), '#0b5d3b')}
+      <div class="muted">Precio lista</div>${sparkHist(f.map(x=>x.precio), '#b35c00')}`;
+    out += `<div style="overflow:auto"><table class="htab"><tr><th>Maestro</th><th>Stock</th><th>Precio</th><th>Valor</th><th>Vtas u.</th><th>Vtas $</th><th>Flujo</th></tr>`;
+    f.forEach((x,i) => {
+      const fl = flujoHist(f[i-1], x);
+      const flTxt = fl.dStock === null ? '—' : `${fl.dStock>0?'+':''}${fmtN(fl.dStock)}${fl.vend?` <span class="muted">(vend. ${fmtN(fl.vend)}${fl.entr?`, entr. ~${fmtN(fl.entr)}`:''})</span>`:fl.entr?` <span class="muted">(entr. ~${fmtN(fl.entr)})</span>`:''}`;
+      out += `<tr><td>${x.t?new Date(x.t).toLocaleString('es-CL',{day:'2-digit',month:'2-digit',year:'2-digit',hour:'2-digit',minute:'2-digit'}):esc(x.fecha)}</td><td>${fmtN(x.stock)}</td><td>${fmt$(x.precio)}</td><td>${fmt$(x.valor)}</td>
+        <td>${fmtN(x.vunid)}</td><td>${fmt$(x.vpesos)}</td><td>${flTxt}</td></tr>`;
+    });
+    out += `</table></div><p class="muted" style="font-size:12px">Flujo = cambio de stock entre cargas. "Vend." usa la columna Vtas en unid. del maestro (acumulada del mes); "entr." es una estimación: cambio de stock + vendido.</p>`;
+  }
+  if (c.length){
+    out += `<b>🔢 Conteos físicos</b><div style="overflow:auto"><table class="htab"><tr><th>Inventario</th><th>Contado</th><th>Sistema al contar</th><th>Dif.</th></tr>`;
+    c.forEach(x => { const d = x.sis===null?null:x.cant-x.sis;
+      out += `<tr><td style="white-space:normal">${esc(x.lab||x.inv)}<div class="muted">${esc(x.desde)}${x.hasta&&x.hasta!==x.desde?' → '+esc(x.hasta):''}${x.lugares?' · 📍 '+esc(x.lugares):''}</div></td>
+        <td>${fmtN(x.cant)}</td><td>${x.sis===null?'—':fmtN(x.sis)}</td><td class="${d<0?'neg':d>0?'pos':''}">${d===null?'—':(d>0?'+':'')+fmtN(d)}</td></tr>`; });
+    out += `</table></div>`;
+  }
+  return out + `<button class="sec full" style="margin-top:10px" onclick="cerrarHistorial()">Cerrar</button>`;
+}
+
 function verPlano(){ const i = $('plano-img'); if (!i.src) i.src = PLANO_URL; ZOOM = TACTIL ? 2 : 1; i.style.width = (ZOOM*100)+'%'; $('plano-modal').style.display = 'block'; }
 function cerrarPlano(){ $('plano-modal').style.display = 'none'; }
 function zoomPlano(d){ ZOOM = Math.min(4, Math.max(1, ZOOM + d)); $('plano-img').style.width = (ZOOM*100)+'%'; }
