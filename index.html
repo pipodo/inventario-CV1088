@@ -137,7 +137,8 @@
     <div id="infostock" class="muted"></div>
     <div id="infobase" class="muted"></div>
     <div id="inforesp" class="muted"></div>
-    <input type="file" id="archivo" accept=".xls,.xlsx,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" style="display:none" onchange="leerArchivo(this)">
+    <button class="sec full" id="btn-ajuste" style="display:none" onclick="verAjustes()">🧾 Ajuste Alta/Baja (PDF de hurto, deterioro…)</button>
+    <input type="file" id="archivo" accept=".xls,.xlsx,.pdf,application/pdf,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" style="display:none" onchange="leerArchivo(this)">
     <div id="preview"></div>
   </div>
   <h3>Cerrados</h3>
@@ -220,6 +221,7 @@
   <div class="card fila" style="flex-wrap:wrap;gap:8px;align-items:center">
     <div style="flex:2;min-width:220px"><div class="muted">Ciclo de inventario</div><select id="pn-sel" onchange="S.pnCiclo=this.value;S.pnProd=null;cargarPanel()" style="font-size:16px;padding:8px;width:100%"></select></div>
     <button class="sec" style="flex:1;min-width:160px" onclick="verCiclosAnteriores()">📚 Inventarios anteriores</button>
+    <button class="sec" style="flex:1;min-width:160px" onclick="verAjustes()">🧾 Ajustes alta/baja</button>
     <button class="rojo" id="pn-nuevo" style="flex:1;min-width:200px;display:none" onclick="dialogoNuevoCiclo()">🔁 Cerrar ciclo y empezar reconteo</button>
   </div>
   <div id="pn-aviso"></div>
@@ -293,7 +295,7 @@
 <script>
 // Si alojas este mismo archivo fuera de Google (Netlify, GitHub Pages) para tener cámara en vivo,
 // puedes dejar aquí la URL /exec o escribirla en la pantalla de configuración.
-const APP_VERSION = '2026-12-05r';
+const APP_VERSION = '2026-12-05s';
 const API_URL_DEFAULT = 'https://script.google.com/macros/s/AKfycbw7Y3pu2TLYSuIE4_YFzgK6nmKO8RQVVMMq1TaYM-UpfzIM_kQZsyVJPFv2mkEYvS952Q/exec';
 
 // ======================= ESTADO =======================
@@ -462,6 +464,7 @@ async function irInicio(abrirId){
   pararTimer(); await stopCam(); S.inv=null; S.ctrl=false; document.querySelector('header').style.background='';
   header('INVENTARIO POR LABORATORIO', '👤 '+S.user.nombre+(S.user.rol==='admin'?' (admin)':'')+(S.user.qf?' · QF':''));
   $('btn-operarios').style.display = S.user.rol === 'admin' ? '' : 'none';
+  $('btn-ajuste').style.display = (S.user.qf || S.user.rol === 'admin') ? '' : 'none';
   $('btn-panel').style.display = puedePanel() ? '' : 'none';
   document.body.classList.remove('ancho');
   if (S.irPanel && puedePanel()) { S.irPanel = false; return verPanel(); }
@@ -579,6 +582,7 @@ function parseControlados(rows){
 
 function leerArchivo(input){
   const f = input.files[0]; if(!f) return;
+  if (f.type === 'application/pdf' || /\.pdf$/i.test(f.name)) { input.value = ''; return leerAjustePDF(f); }
   const rd = new FileReader();
   rd.onload = e => {
     try {
@@ -1394,7 +1398,7 @@ function pintarPanel(){
 // Filas de productos: [codLab, lab, cod, desc, contado, sistema, fisico, dif, precio, ultimo, lugares, inv]
 function filtrosProd(){
   return {dif:['Con diferencia',f=>f[4]&&f[7]!==0], falt:['Faltantes',f=>f[4]&&f[7]<0], sobr:['Sobrantes',f=>f[4]&&f[7]>0],
-    rec:['⚠️ Corroborar físico',f=>f[4]&&f[12]!=null&&f[12]!==f[5]],
+    rec:['⚠️ Corroborar físico',f=>f[4]&&f[12]!=null&&f[12]!==f[5]], aj:['🧾 Ajustados',f=>!!f[13]],
     cont:['Contados',f=>f[4]], noc:['No contados',f=>!f[4]], todos:['Todos',f=>true]};
 }
 function prodsVisibles(){
@@ -1416,7 +1420,7 @@ function pintarProductos(){
       return `<tr onclick="${f[2]?`verHistorial('${esc(f[2])}')`:''}" style="cursor:pointer">
         <td>${f[2]?`<div class="thumb" data-foto="${esc(f[2])}">📦</div>`:''}</td>
         <td class="l"><b>${esc(f[0])}</b> <span class="muted">${esc(f[1])}</span></td>
-        <td class="l">${esc(f[3])} <span class="muted">${esc(f[2])}</span> 📈${f[4]&&f[12]!=null&&f[12]!==f[5]?'<div class="badge warn" style="font-size:11px">⚠️ el sistema cambió desde el conteo: corroborar físico</div>':''}</td>
+        <td class="l">${esc(f[3])} <span class="muted">${esc(f[2])}</span> 📈${f[4]&&f[12]!=null&&f[12]!==f[5]?'<div class="badge warn" style="font-size:11px">⚠️ el sistema cambió desde el conteo: corroborar físico</div>':''}${f[13]?`<div class="badge" style="font-size:11px;background:#e7effc;color:#1d3f73">🧾 Ajuste ${esc(f[13])}</div>`:''}</td>
         <td><span class="est ${f[4]?'c':''}">${f[4]?'Contado':'No contado'}</span></td>
         <td>${fmtN(f[5])}${f[4]&&f[12]!=null&&f[12]!==f[5]?`<div class="muted" style="font-size:12px">al contar: ${fmtN(f[12])}</div>`:''}</td><td>${f[4]?fmtN(f[6]):'—'}</td>
         <td class="${f[4]&&f[7]<0?'neg':f[4]&&f[7]>0?'pos':''}">${f[4]?(f[7]>0?'+':'')+fmtN(f[7]):'—'}</td>
@@ -1458,6 +1462,119 @@ async function detallePanel(codLab){
     observarFotos('#hist-body');
   } catch(e){ b.innerHTML = `<p>No se pudo cargar: ${esc(e.message)}</p><button class="sec full" onclick="cerrarHistorial()">Cerrar</button>`; }
 }
+// ======================= AJUSTES ALTA / BAJA (PDF del sistema) =======================
+// El PDF "Movimientos internos Alta - Baja" se lee aquí con pdf.js; el servidor aplica cada movimiento
+// al stock sistema de la app (baja = resta, alta = suma) para que la diferencia quede cerrada.
+function puedeAjuste(){ return !!(S.user && (S.user.qf || S.user.rol === 'admin')); }
+async function cargarPdfJs(){
+  if (window.pdfjsLib) return window.pdfjsLib;
+  await new Promise((ok, err) => { const sc = document.createElement('script');
+    sc.src = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js';
+    sc.onload = ok; sc.onerror = () => err(new Error('No pude cargar el lector de PDF (revisa la conexión)')); document.head.appendChild(sc); });
+  window.pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+  return window.pdfjsLib;
+}
+// Texto del PDF por renglón (agrupa los trozos con la misma altura y los ordena de izquierda a derecha)
+async function lineasPDF(buf){
+  const lib = await cargarPdfJs();
+  const doc = await lib.getDocument({data: buf}).promise, out = [];
+  for (let n = 1; n <= doc.numPages; n++) {
+    const tc = await (await doc.getPage(n)).getTextContent(), rows = [];
+    tc.items.forEach(it => {
+      if (!it.str || !it.str.trim()) return;
+      const x = it.transform[4], y = it.transform[5];
+      let r = rows.find(r => Math.abs(r.y - y) < 3); if (!r) rows.push(r = {y, items: []});
+      r.items.push({x, s: it.str.trim()});
+    });
+    rows.sort((a, b) => b.y - a.y).forEach(r => out.push(r.items.sort((a, b) => a.x - b.x).map(i => i.s).join(' ')));
+  }
+  return out;
+}
+function parseAjuste(lineas){
+  const txt = lineas.join('\n');
+  if (!/MOVIMIENTOS\s+INTERNOS/i.test(txt)) return null;
+  const folio = (/FOLIO\s*N\S*\s*:?\s*(\d+)/i.exec(txt) || [])[1] || '';
+  const fe = /FECHA\s*:\s*(\d{1,2})\/(\d{1,2})\/(\d{2,4})/i.exec(txt), ho = /HORA\s*:\s*(\d{1,2}):(\d{2})(?::(\d{2}))?/i.exec(txt);
+  let fecha = '';
+  if (fe) fecha = `${fe[3].length === 2 ? '20'+fe[3] : fe[3]}-${fe[2].padStart(2,'0')}-${fe[1].padStart(2,'0')}T${ho ? ho[1].padStart(2,'0')+':'+ho[2]+':'+(ho[3]||'00') : '00:00:00'}`;
+  const local = ((/LOCAL\s*:\s*(.+?)(?:\s+FECHA\b|$)/im.exec(txt) || [])[1] || '').trim();
+  const usuario = ((/USUARIO\s+RESPONSABLE\s*:\s*(.+)/i.exec(txt) || [])[1] || '').trim();
+  const items = [];
+  lineas.forEach(l => {
+    const m = /^(\d{3,8})\s+(.+?)\s+([AB])\s+(\d+)\s+(.+)$/.exec(l.trim());
+    if (m) items.push({cod: m[1], desc: m[2].trim(), tipo: m[3], cant: +m[4], motivo: m[5].trim()});
+  });
+  return {folio, fecha, local, usuario, lineas: items};
+}
+async function leerAjustePDF(f){
+  if (!puedeAjuste()) return toast('Solo un QF o administrador puede cargar ajustes', 4000);
+  toast('Leyendo PDF…', 6000);
+  try {
+    const aj = parseAjuste(await lineasPDF(await f.arrayBuffer()));
+    if (!aj) return toast('Este PDF no es un informe de "Movimientos internos Alta - Baja"', 5000);
+    if (!aj.lineas.length) return toast('No encontré productos en el PDF', 5000);
+    S.ajPend = aj; mostrarAjustePend(f.name);
+  } catch(e){ toast('No pude leer el PDF: ' + e.message, 6000); }
+}
+function mostrarAjustePend(nombre){
+  const aj = S.ajPend, bajas = aj.lineas.filter(x => x.tipo === 'B').reduce((a, x) => a + x.cant, 0),
+    altas = aj.lineas.filter(x => x.tipo === 'A').reduce((a, x) => a + x.cant, 0), mot = {};
+  aj.lineas.forEach(x => { const k = x.motivo.split(' - ')[0]; mot[k] = (mot[k] || 0) + x.cant; });
+  const fch = aj.fecha ? aj.fecha.slice(8,10)+'-'+aj.fecha.slice(5,7)+'-'+aj.fecha.slice(0,4)+' '+aj.fecha.slice(11,16) : '—';
+  $('hist-modal').style.display = 'block';
+  $('hist-body').innerHTML = `<div class="fila"><b style="flex:4;font-size:18px">🧾 Ajuste Alta/Baja · Folio ${esc(aj.folio || '¿?')}</b><button class="rojo" style="flex:0 0 52px" onclick="cerrarHistorial()">✕</button></div>
+    <div class="muted">${esc(nombre||'')} · ${fch} · Local ${esc(aj.local)} · Responsable: ${esc(aj.usuario)}</div>
+    <div class="kpis" style="margin:8px 0;grid-template-columns:repeat(3,1fr)"><div class="tile"><span class="muted">Productos</span><b>${aj.lineas.length}</b></div>
+      <div class="tile"><span class="muted">Bajas</span><b class="neg">−${fmtN(bajas)} u</b></div><div class="tile"><span class="muted">Altas</span><b class="pos">+${fmtN(altas)} u</b></div></div>
+    <div class="muted">${Object.keys(mot).map(k => esc(k)+': '+fmtN(mot[k])+' u').join(' · ')}</div>
+    ${aj.folio ? '' : '<p class="badge no">No encontré el número de folio: no se puede cargar.</p>'}
+    ${/1088/.test(aj.local) || !aj.local ? '' : `<p class="badge warn">⚠️ El PDF es del local ${esc(aj.local)}, no del 1088.</p>`}
+    <div style="max-height:45vh;overflow:auto;margin:8px 0"><table class="ptab"><tr><th>Cod</th><th>Producto</th><th>Mov.</th><th>Motivo</th></tr>
+      ${aj.lineas.map(x => `<tr><td>${esc(x.cod)}</td><td class="l">${esc(x.desc)}</td><td class="${x.tipo==='B'?'neg':'pos'}">${x.tipo==='B'?'−':'+'}${fmtN(x.cant)}</td><td class="l" style="font-size:12px">${esc(x.motivo)}</td></tr>`).join('')}</table></div>
+    <p class="muted" style="font-size:13px">Al aplicar, cada baja se descuenta (y cada alta se suma) del stock sistema de la app. El ajuste da por aceptado el físico: estos productos quedan sin aviso ⚠️. Lo contado no cambia. Cada folio se carga una sola vez.</p>
+    <button class="full" id="aj-btn" ${aj.folio ? '' : 'disabled'} onclick="aplicarAjuste()">✔ Aplicar ajuste al stock de la app</button>
+    <button class="sec full" style="margin-top:8px" onclick="cerrarHistorial()">Cancelar</button>`;
+}
+async function aplicarAjuste(){
+  const aj = S.ajPend; if (!aj) return;
+  const b = $('aj-btn'); b.disabled = true; b.textContent = 'Aplicando…';
+  try {
+    const x = await api('ajuste', aj); S.ajPend = null; beep(true);
+    const nf = x.lineas.filter(l => !l.ok);
+    $('hist-body').innerHTML = `<div class="fila"><b style="flex:4;font-size:18px">✅ Ajuste folio ${esc(x.folio)} aplicado</b><button class="rojo" style="flex:0 0 52px" onclick="cerrarAjuste()">✕</button></div>
+      <div class="muted">${fmtN(x.aplicados)} de ${fmtN(x.n)} productos ajustados en el stock de la app${nf.length ? ` · <b class="neg">${nf.length} no encontrados</b> (no están en el maestro cargado)` : ''}</div>
+      <div style="max-height:55vh;overflow:auto;margin:8px 0"><table class="ptab"><tr><th>Producto</th><th>Mov.</th><th>Sistema</th><th>Físico contado</th><th>Dif. ahora</th></tr>
+      ${x.lineas.map(l => { const d = l.contado && l.ok ? l.fis - l.despues : null;
+        return `<tr><td class="l">${esc(l.desc)} <span class="muted">${esc(l.cod)}${l.codLab?' · Lab '+esc(l.codLab):''}</span></td>
+        <td class="${l.tipo==='B'?'neg':'pos'}">${l.tipo==='B'?'−':'+'}${fmtN(l.cant)}</td>
+        <td>${l.ok ? fmtN(l.antes)+' → <b>'+fmtN(l.despues)+'</b>' : '<span class="badge no">no encontrado</span>'}</td>
+        <td>${l.contado ? fmtN(l.fis) : '<span class="muted">no contado</span>'}</td>
+        <td class="${d<0?'neg':d>0?'pos':''}">${d === null ? '—' : (d>0?'+':'')+fmtN(d)}</td></tr>`; }).join('')}</table></div>
+      <p class="muted" style="font-size:12px">Queda en la hoja Ajustes (folio, motivo, stock antes y después, quién lo cargó). Si después subes un maestro descargado antes de este ajuste, la app lo vuelve a aplicar sola.</p>
+      <button class="full" onclick="cerrarAjuste()">Listo</button>`;
+  } catch(e){ beep(false); b.disabled = false; b.textContent = '✔ Aplicar ajuste al stock de la app'; toast('No se aplicó: ' + e.message, 7000); }
+}
+async function cerrarAjuste(){
+  cerrarHistorial();
+  if ($('v-panel').classList.contains('on')) { S.pnProd = null; await cargarPanel(true); }
+}
+async function verAjustes(){
+  if (!puedeAjuste()) return toast('Solo un QF o administrador', 3000);
+  $('hist-modal').style.display = 'block';
+  $('hist-body').innerHTML = '<p class="muted">Cargando ajustes…</p>';
+  let L = [];
+  try { L = await api('ajustes'); } catch(e){ $('hist-body').innerHTML = '<p class="badge no">'+esc(e.message)+'</p>'; return; }
+  $('hist-body').innerHTML = `<div class="fila"><b style="flex:4;font-size:18px">🧾 Ajustes alta/baja</b><button class="rojo" style="flex:0 0 52px" onclick="cerrarHistorial()">✕</button></div>
+    <p class="muted" style="font-size:13px">Sube el PDF "Movimientos internos Alta - Baja" que entrega el sistema al ajustar (hurto, deterioro, vencidos…). La app descuenta esas unidades de su stock sistema para que la diferencia quede cerrada.</p>
+    <button class="full" onclick="$('archivo').click()">📄 Cargar PDF de ajuste</button>
+    <h3 style="margin:14px 0 6px">Folios cargados</h3>
+    ${L.length ? `<table class="ptab"><tr><th>Folio</th><th>Fecha ajuste</th><th>Productos</th><th>Bajas</th><th>Altas</th><th>Motivos</th><th>Cargado</th></tr>
+      ${L.map(a => `<tr><td><b>${esc(a.folio)}</b></td><td>${esc(a.fecha)}</td><td>${fmtN(a.n)}${a.noEnc?` <span class="badge no">${a.noEnc} no enc.</span>`:''}</td>
+        <td class="neg">${a.bajas?'−'+fmtN(a.bajas):'—'}</td><td class="pos">${a.altas?'+'+fmtN(a.altas):'—'}</td>
+        <td class="l" style="font-size:12px">${Object.keys(a.motivos).map(k => esc(k)+' '+fmtN(a.motivos[k])).join(' · ')}</td>
+        <td style="font-size:12px">${esc(a.cargado)}<br>${esc(a.por)}</td></tr>`).join('')}</table>` : '<p class="muted">Aún no se carga ningún ajuste.</p>'}`;
+}
+
 // ======================= RECONTEO (confirmado con escaneo) =======================
 // Desde el Panel general: solo QF y en el ciclo actual. Desde la sección de conteo: cualquier operario.
 // En ambos casos se ingresa el total físico y se confirma leyendo el código de barras del envase.
@@ -1640,7 +1757,7 @@ function exportarPanel(){
     data = prodsVisibles().map(f => ({'Cód. Lab':f[0], Laboratorio:f[1], Cod:f[2], Producto:f[3], Estado:f[4]?'Contado':'No contado',
       'Stock sistema':f[5], 'Stock al contar': f[12]!=null?f[12]:'', Aviso: f[4]&&f[12]!=null&&f[12]!==f[5]?'Corroborar stock físico':'',
       'Conteo físico':f[4]?f[6]:'', Diferencia:f[4]?f[7]:'', 'Precio lista':f[8], 'Dif. valorizada':f[4]?f[7]*f[8]:'', 'Sin verificar $':f[4]?'':f[5]*f[8],
-      'Último conteo': f[9]?new Date(f[9]).toLocaleString('es-CL'):'', Lugares:f[10]||''}));
+      'Último conteo': f[9]?new Date(f[9]).toLocaleString('es-CL'):'', Lugares:f[10]||'', 'Ajustes alta/baja':f[13]||''}));
   } else {
     hoja = 'Laboratorios';
     data = r.labs.map(l => ({'Cód. Lab':l.codLab, Laboratorio:l.lab, Estado:l.estado, 'Productos con stock':l.prods, Contados:l.contados,
