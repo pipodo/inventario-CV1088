@@ -19,6 +19,8 @@
   .ptab{width:100%;border-collapse:collapse;font-size:14px;background:#fff}.ptab th{position:sticky;top:0;background:#0b5d3b;color:#fff;cursor:pointer;white-space:nowrap;padding:8px 6px;font-size:13px}
   .ptab td{padding:7px 6px;border-bottom:1px solid #e3e8e5;text-align:right;white-space:nowrap}.ptab td.l{text-align:left;white-space:normal}.ptab tr:hover td{background:#f3f8f5}
   .ptab .mini{height:8px;background:#e3e8e5;border-radius:5px;overflow:hidden;min-width:70px}.ptab .mini>i{display:block;height:100%;background:var(--v2)}
+  .thumb{width:52px;height:52px;display:flex;align-items:center;justify-content:center;background:#f6f8f7;border-radius:8px;font-size:20px;overflow:hidden;flex:0 0 52px}
+  .thumb img{max-width:52px;max-height:52px;cursor:zoom-in}
   .kpis{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}@media(min-width:900px){.kpis{grid-template-columns:repeat(6,1fr)}}
   .kpis .tile b{font-size:22px;display:block}.est{font-size:12px;padding:2px 7px;border-radius:9px;background:#e3e8e5}.est.c{background:#d1e7dd;color:#0f5132}.est.e{background:#fff3cd;color:#664d03}
   .vista{display:none}.vista.on{display:block}
@@ -1276,9 +1278,9 @@ function pintarFaltan(){
 }
 // Carga de fotos por lote solo de las tarjetas visibles
 let FOTO_OBS = null; const FOTO_Q = new Set(); let fotoTimer = null;
-function observarFotos(){
+function observarFotos(donde){
   if (FOTO_OBS) FOTO_OBS.disconnect();
-  const cajas = document.querySelectorAll('#ft-grid [data-foto]');
+  const cajas = document.querySelectorAll((donde || '#ft-grid') + ' [data-foto]');
   if (!('IntersectionObserver' in window)) { pedirFotos([...cajas].slice(0,40).map(e=>e.dataset.foto)); return; }
   FOTO_OBS = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { FOTO_OBS.unobserve(e.target); pedirFotos([e.target.dataset.foto]); } }), {rootMargin:'200px'});
   cajas.forEach(c => { if (c.dataset.foto in S.fotos && S.fotos[c.dataset.foto]) pintarFotoCaja(c.dataset.foto); else FOTO_OBS.observe(c); });
@@ -1300,7 +1302,7 @@ async function flushFotos(){
 function pintarFotoCaja(cod){
   const f = S.fotos[cod];
   document.querySelectorAll(`[data-foto="${CSS.escape(cod)}"]`).forEach(e => {
-    if (f && f.url) e.innerHTML = `<img loading="lazy" src="${esc(f.url)}?sw=200&sh=200&sm=fit" onerror="this.onerror=null;this.src='${esc(f.url)}'" alt="">`;
+    if (f && f.url) e.innerHTML = `<img loading="lazy" src="${esc(f.url)}?sw=200&sh=200&sm=fit" onerror="this.onerror=null;this.src='${esc(f.url)}'" alt="" ${e.classList.contains('thumb')?`onclick="event.stopPropagation();verFotoGrande('${esc(cod)}')"`:''}>`;
   });
 }
 
@@ -1396,9 +1398,10 @@ function pintarProductos(){
   $('pn-chips').innerHTML = Object.entries(fil).map(([k,[t,fn]])=>`<span class="chip ${S.pnPF===k?'on':''}" onclick="S.pnPF='${k}';S.pnLim=200;pintarPanel()">${t} (${fmtN(P.filter(fn).length)})</span>`).join('');
   const vis = prodsVisibles(), [col, dir] = S.pnPO;
   const th = (c,t) => `<th onclick="S.pnPO=['${c}', S.pnPO[0]==='${c}' ? -S.pnPO[1] : (${c==='dv'||c==='dif'}?1:-1)];pintarPanel()">${t}${col===c?(dir<0?' ▾':' ▴'):''}</th>`;
-  $('pn-tabla').innerHTML = `<tr>${th('lab','Laboratorio')}${th('desc','Producto')}<th>Estado</th>${th('sis','Sistema')}${th('fis','Físico')}${th('dif','Dif.')}${th('dv','Dif. $')}${th('ult','Último conteo')}<th>Lugares</th></tr>`
+  $('pn-tabla').innerHTML = `<tr><th>Foto</th>${th('lab','Laboratorio')}${th('desc','Producto')}<th>Estado</th>${th('sis','Sistema')}${th('fis','Físico')}${th('dif','Dif.')}${th('dv','Dif. $')}${th('ult','Último conteo')}<th>Lugares</th></tr>`
     + vis.slice(0, S.pnLim).map(f => { const dv = f[7]*f[8];
       return `<tr onclick="${f[2]?`verHistorial('${esc(f[2])}')`:''}" style="cursor:pointer">
+        <td>${f[2]?`<div class="thumb" data-foto="${esc(f[2])}">📦</div>`:''}</td>
         <td class="l"><b>${esc(f[0])}</b> <span class="muted">${esc(f[1])}</span></td>
         <td class="l">${esc(f[3])} <span class="muted">${esc(f[2])}</span> 📈</td>
         <td><span class="est ${f[4]?'c':''}">${f[4]?'Contado':'No contado'}</span></td>
@@ -1406,7 +1409,8 @@ function pintarProductos(){
         <td class="${f[4]&&f[7]<0?'neg':f[4]&&f[7]>0?'pos':''}">${f[4]?(f[7]>0?'+':'')+fmtN(f[7]):'—'}</td>
         <td class="${f[4]&&dv<0?'neg':f[4]&&dv>0?'pos':''}">${f[4]?fmt$(dv):'<span class="muted">'+fmt$(f[5]*f[8])+' sin verificar</span>'}</td>
         <td>${fFecha(f[9])}</td><td class="l" style="font-size:12px">${esc(f[10]||'')}</td></tr>`; }).join('')
-    + (vis.length ? '' : '<tr><td colspan="9" class="muted">Nada en este filtro</td></tr>');
+    + (vis.length ? '' : '<tr><td colspan="10" class="muted">Nada en este filtro</td></tr>');
+  observarFotos('#pn-tabla');
   $('pn-mas').innerHTML = vis.length > S.pnLim ? `<button class="sec full" onclick="S.pnLim+=300;pintarPanel()">Mostrar más (${fmtN(S.pnLim)} de ${fmtN(vis.length)})</button>` : `<p class="muted">${fmtN(vis.length)} productos</p>`;
 }
 async function detallePanel(codLab){
@@ -1425,17 +1429,26 @@ async function detallePanel(codLab){
     const f = await api('diferencias', l.inv.id);
     const cont = f.filter(x=>x.contado), conD = cont.filter(x=>x.dif!==0).sort((a,b)=>Math.abs(b.dif*b.precio)-Math.abs(a.dif*a.precio));
     const noc = f.filter(x=>!x.contado && x.sis>0).sort((a,b)=>b.sis*b.precio-a.sis*a.precio);
-    const fila = x => `<tr><td class="l">${esc(x.desc)} <span class="muted">${esc(x.cod||x.barra)}</span>${x.cod?` <a href="#" onclick="verHistorial('${esc(x.cod)}');return false">📈</a>`:''}</td><td>${fmtN(x.sis)}</td><td>${fmtN(x.fis)}</td>
+    const fila = x => `<tr><td>${x.cod?`<div class="thumb" data-foto="${esc(x.cod)}">📦</div>`:''}</td><td class="l">${esc(x.desc)} <span class="muted">${esc(x.cod||x.barra)}</span>${x.cod?` <a href="#" onclick="verHistorial('${esc(x.cod)}');return false">📈</a>`:''}</td><td>${fmtN(x.sis)}</td><td>${fmtN(x.fis)}</td>
       <td class="${x.dif<0?'neg':x.dif>0?'pos':''}">${x.dif>0?'+':''}${fmtN(x.dif)}</td><td class="${x.dif<0?'neg':x.dif>0?'pos':''}">${fmt$(x.dif*x.precio)}</td></tr>`;
-    const head = '<tr><th>Producto</th><th>Sistema</th><th>Físico</th><th>Dif.</th><th>Dif. $</th></tr>';
+    const head = '<tr><th>Foto</th><th>Producto</th><th>Sistema</th><th>Físico</th><th>Dif.</th><th>Dif. $</th></tr>';
     b.innerHTML = `<div class="fila"><b style="flex:4;font-size:18px">${esc(l.codLab)} ${esc(l.lab)} <span class="est ${l.estado==='Cerrado'?'c':'e'}">${l.estado}</span></b><button class="rojo" style="flex:0 0 52px" onclick="cerrarHistorial()">✕</button></div>
       <div class="muted">Stock sistema ${esc(l.inv.stockAl||'')} · ${l.contados}/${l.prods} contados</div>
       <h3 style="margin:12px 0 4px">✅ Contados con diferencia (${conD.length})</h3>
-      <div style="overflow:auto"><table class="ptab">${head}${conD.map(fila).join('') || '<tr><td colspan="5" class="muted">Sin diferencias 🎉</td></tr>'}</table></div>
+      <div style="overflow:auto"><table class="ptab">${head}${conD.map(fila).join('') || '<tr><td colspan="6" class="muted">Sin diferencias 🎉</td></tr>'}</table></div>
       <h3 style="margin:14px 0 4px">⏳ No contados con stock (${noc.length}) · ${fmt$(noc.reduce((s,x)=>s+x.sis*x.precio,0))}</h3>
-      <div style="overflow:auto"><table class="ptab">${head}${noc.map(fila).join('') || '<tr><td colspan="5" class="muted">Todo contado 🎉</td></tr>'}</table></div>
+      <div style="overflow:auto"><table class="ptab">${head}${noc.map(fila).join('') || '<tr><td colspan="6" class="muted">Todo contado 🎉</td></tr>'}</table></div>
       <button class="sec full" style="margin-top:10px" onclick="cerrarHistorial()">Cerrar</button>`;
+    observarFotos('#hist-body');
   } catch(e){ b.innerHTML = `<p>No se pudo cargar: ${esc(e.message)}</p><button class="sec full" onclick="cerrarHistorial()">Cerrar</button>`; }
+}
+// Foto grande (toque sobre la miniatura)
+function verFotoGrande(cod){
+  const f = S.fotos[cod]; if (!f || !f.url) return;
+  const d = document.createElement('div');
+  d.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.75);z-index:60;display:flex;align-items:center;justify-content:center;padding:16px';
+  d.innerHTML = `<img src="${esc(f.url)}" style="max-width:100%;max-height:100%;background:#fff;border-radius:12px">`;
+  d.onclick = () => d.remove(); document.body.appendChild(d);
 }
 async function iniciarLab(codLab){
   try { await api('crearDesdeStock', codLab); toast('Inventario iniciado'); cargarPanel(true); }
@@ -1510,7 +1523,7 @@ async function verCiclosAnteriores(){
 async function verHistorial(cod){
   const m = $('hist-modal'), b = $('hist-body');
   b.innerHTML = '<p>Cargando historial…</p>'; m.style.display = 'block';
-  try { b.innerHTML = htmlHistorial(await api('historial', cod)); }
+  try { b.innerHTML = htmlHistorial(await api('historial', cod)); cargarFoto(cod, 'foto-hist'); }
   catch(e){ b.innerHTML = `<p>No se pudo cargar: ${esc(e.message)}</p><button class="sec full" onclick="cerrarHistorial()">Cerrar</button>`; }
 }
 function cerrarHistorial(){ $('hist-modal').style.display = 'none'; }
@@ -1534,7 +1547,8 @@ function htmlHistorial(h){
   const u = f[f.length-1] || {};
   const titulo = u.desc || (S.byCod && S.byCod[h.cod] && S.byCod[h.cod].desc) || '';
   let out = `<div class="fila"><b style="flex:4;font-size:18px">📈 ${esc(titulo)}</b><button class="rojo" style="flex:0 0 52px" onclick="cerrarHistorial()">✕</button></div>
-    <div class="muted">Cod ${esc(h.cod)}${u.lab?' · Lab '+esc(u.lab):''}</div>`;
+    <div class="muted">Cod ${esc(h.cod)}${u.lab?' · Lab '+esc(u.lab):''}</div>
+    <div class="foto" id="foto-hist"></div>`;
   if (!f.length) out += `<p class="muted">Aún no hay fotos de stock para este producto. Se guardan cada vez que subes el stock completo (📁 Maestro con todos los laboratorios), solo para productos ya escaneados.</p>`;
   else {
     const p0 = f[0];
