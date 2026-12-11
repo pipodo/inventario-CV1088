@@ -206,7 +206,7 @@
   <div class="tiles" id="tiles"></div>
   <div class="chips" id="chips"></div>
   <div class="card" style="padding:0;overflow:auto"><table id="tabla"></table></div>
-  <p class="muted" style="font-size:12px;margin:4px 2px">* Sis = stock sistema actualizado (último maestro). Diferencia = físico − sistema. ⚠️ = el sistema cambió desde que se contó: corrobora el físico y usa "Fijar como total".</p>
+  <p class="muted" style="font-size:12px;margin:4px 2px">* Sis = stock sistema actualizado (último maestro). Diferencia = físico − sistema. ⚠️ = el sistema cambió desde que se contó: toca el producto y corrobora el físico con 🔄 Reconteo.</p>
   <div class="fila">
     <button class="sec" onclick="volverConteo()">⬅ Seguir contando</button>
     <button class="sec" onclick="exportarXLSX()">⬇️ Excel</button>
@@ -236,7 +236,7 @@
   </div>
   <div class="card" style="padding:0;overflow:auto"><table class="ptab" id="pn-tabla"></table></div>
   <div id="pn-mas"></div>
-  <p class="muted" style="font-size:12px">Contados: diferencia = conteo físico − stock que había al contar. No contados: productos con stock en sistema que nadie ha escaneado (sin verificar, no es un faltante confirmado). Toca un laboratorio para ver sus productos.</p>
+  <p class="muted" style="font-size:12px">Contados: diferencia = conteo físico − stock sistema actualizado (⚠️ = el sistema cambió desde el conteo: usa 🔄 para recontar; QF confirma escaneando el código). No contados: productos con stock en sistema que nadie ha escaneado (sin verificar, no es un faltante confirmado). Toca un laboratorio para ver sus productos.</p>
   <button class="sec full" onclick="salirPanel()">⬅ Volver a la app de conteo</button>
 </section>
 
@@ -293,7 +293,7 @@
 <script>
 // Si alojas este mismo archivo fuera de Google (Netlify, GitHub Pages) para tener cámara en vivo,
 // puedes dejar aquí la URL /exec o escribirla en la pantalla de configuración.
-const APP_VERSION = '2026-12-05p';
+const APP_VERSION = '2026-12-05q';
 const API_URL_DEFAULT = 'https://script.google.com/macros/s/AKfycbw7Y3pu2TLYSuIE4_YFzgK6nmKO8RQVVMMq1TaYM-UpfzIM_kQZsyVJPFv2mkEYvS952Q/exec';
 
 // ======================= ESTADO =======================
@@ -619,7 +619,7 @@ function leerArchivo(input){
         $('preview').innerHTML = `<div class="card" style="background:#f6f8f7"><b>🏥 Maestro completo de la farmacia</b>
           <div>${fmtN(res.labs.length)} laboratorios · ${fmtN(nProd)} productos · ${fmtN(unid)} unidades</div>
           <div class="muted">${esc(res.meta.local||'')} · ${esc(res.meta.fecha||'')}</div>
-          ${abiertos?`<label class="toggle" style="margin:8px 0"><input type="checkbox" id="chk-abiertos" checked> Actualizar también el stock sistema de los ${abiertos} inventario(s) en curso</label><p class="muted" style="margin:0 0 8px">Lo ya contado conserva el stock que había al contarlo: la diferencia no cambia y verás cuánto se movió después.</p>`:''}
+          ${abiertos?`<label class="toggle" style="margin:8px 0"><input type="checkbox" id="chk-abiertos" checked> Actualizar también el stock sistema de los ${abiertos} inventario(s) en curso</label><p class="muted" style="margin:0 0 8px">La diferencia se calcula contra este stock nuevo. Los productos ya contados cuyo stock cambió quedan marcados ⚠️ para corroborar el físico.</p>`:''}
           ${S.user.rol==='admin'?`<button class="full" onclick="importarStock(this)">⬆️ Actualizar stock de la farmacia</button>`
             :`<p class="badge warn">Solo un administrador puede actualizar el stock.</p>`}</div>`;
         input.value=''; return;
@@ -978,7 +978,7 @@ function renderPanel(flash){
       <span style="flex:1;text-align:right">${p.externo?'<span class="badge warn">OTRO LAB / FUERA DEL MAESTRO</span>':`<span class="badge ${p.estado==='VIGENT'?'ok':'warn'}">${esc(p.estado)}</span>`}</span></div>
     <div class="foto" id="foto-prod"></div>
     <div class="muted">Cod ${esc(p.cod||'—')} ${a.barra?'· Barra '+esc(a.barra):''} · 📍 ${esc(S.lugar||'sin lugar')}</div>
-    ${stockAlContar(p)!=null?`<div class="badge warn" style="margin-top:6px">⚠️ El sistema cambió desde el conteo (${fmtN(stockAlContar(p))} → ${fmtN(stockSis(p))}). Corrobora el físico y usa "Fijar como total".</div>`:''}
+    ${stockAlContar(p)!=null?`<div class="badge warn" style="margin-top:6px">⚠️ El sistema cambió desde el conteo (${fmtN(stockAlContar(p))} → ${fmtN(stockSis(p))}). Corrobora el físico con 🔄 Reconteo.</div>`:''}
     ${p.inv||p.codLab&&p.externo?`<div class="badge ok" style="margin-top:6px">Se sumará al inventario ${esc(p.labTxt||('Lab '+p.codLab))}</div>`:''}
     ${S.general&&p.codLab&&!p.externo?`<div class="badge ok" style="margin-top:6px">🏷️ Lab ${esc(p.codLab)} · ${esc(p.lab||'')}</div>`:''}
     <div class="fila" style="margin-top:8px;${(p.inv||(p.externo&&p.codLab&&!S.general))?'display:none':''}">
@@ -994,6 +994,7 @@ function renderPanel(flash){
       <button type="submit" class="full">✔ SUMAR AL CONTEO</button>
     </form>
     <div class="fila"><button class="sec" onclick="fijarTotal()">Fijar como total</button>
+      ${puedeReconteoAqui(p)?`<button class="sec" onclick="reconteoDesdeConteo()">🔄 Reconteo</button>`:''}
       ${p.cod?`<button class="sec" onclick="verHistorial('${esc(p.cod)}')">📈 Historial</button>`:''}
       <button class="sec" onclick="limpiarPanel()">Otro producto</button></div>
   </div>`;
@@ -1409,7 +1410,8 @@ function pintarProductos(){
   $('pn-chips').innerHTML = Object.entries(fil).map(([k,[t,fn]])=>`<span class="chip ${S.pnPF===k?'on':''}" onclick="S.pnPF='${k}';S.pnLim=200;pintarPanel()">${t} (${fmtN(P.filter(fn).length)})</span>`).join('');
   const vis = prodsVisibles(), [col, dir] = S.pnPO;
   const th = (c,t) => `<th onclick="S.pnPO=['${c}', S.pnPO[0]==='${c}' ? -S.pnPO[1] : (${c==='dv'||c==='dif'}?1:-1)];pintarPanel()">${t}${col===c?(dir<0?' ▾':' ▴'):''}</th>`;
-  $('pn-tabla').innerHTML = `<tr><th>Foto</th>${th('lab','Laboratorio')}${th('desc','Producto')}<th>Estado</th>${th('sis','Sistema')}${th('fis','Físico')}${th('dif','Dif.')}${th('dv','Dif. $')}${th('ult','Último conteo')}<th>Lugares</th></tr>`
+  const rc = puedeReconteoPanel();
+  $('pn-tabla').innerHTML = `<tr><th>Foto</th>${th('lab','Laboratorio')}${th('desc','Producto')}<th>Estado</th>${th('sis','Sistema')}${th('fis','Físico')}${th('dif','Dif.')}${th('dv','Dif. $')}${th('ult','Último conteo')}<th>Lugares</th>${rc?'<th>Reconteo</th>':''}</tr>`
     + vis.slice(0, S.pnLim).map(f => { const dv = f[7]*f[8];
       return `<tr onclick="${f[2]?`verHistorial('${esc(f[2])}')`:''}" style="cursor:pointer">
         <td>${f[2]?`<div class="thumb" data-foto="${esc(f[2])}">📦</div>`:''}</td>
@@ -1419,8 +1421,9 @@ function pintarProductos(){
         <td>${fmtN(f[5])}${f[4]&&f[12]!=null&&f[12]!==f[5]?`<div class="muted" style="font-size:12px">al contar: ${fmtN(f[12])}</div>`:''}</td><td>${f[4]?fmtN(f[6]):'—'}</td>
         <td class="${f[4]&&f[7]<0?'neg':f[4]&&f[7]>0?'pos':''}">${f[4]?(f[7]>0?'+':'')+fmtN(f[7]):'—'}</td>
         <td class="${f[4]&&dv<0?'neg':f[4]&&dv>0?'pos':''}">${f[4]?fmt$(dv):'<span class="muted">'+fmt$(f[5]*f[8])+' sin verificar</span>'}</td>
-        <td>${fFecha(f[9])}</td><td class="l" style="font-size:12px">${esc(f[10]||'')}</td></tr>`; }).join('')
-    + (vis.length ? '' : '<tr><td colspan="10" class="muted">Nada en este filtro</td></tr>');
+        <td>${fFecha(f[9])}</td><td class="l" style="font-size:12px">${esc(f[10]||'')}</td>
+        ${rc?`<td>${f[2]?`<button class="sec" style="padding:6px 10px" onclick="event.stopPropagation();reconteoPanel(${rcReg({cod:f[2], desc:f[3], codLab:f[0], inv:f[11]||'', sis:f[5], fis:f[4]?f[6]:null, alCont:f[4]&&f[12]!=null&&f[12]!==f[5]?f[12]:null})})">🔄</button>`:''}</td>`:''}</tr>`; }).join('')
+    + (vis.length ? '' : `<tr><td colspan="${rc?11:10}" class="muted">Nada en este filtro</td></tr>`);
   observarFotos('#pn-tabla');
   $('pn-mas').innerHTML = vis.length > S.pnLim ? `<button class="sec full" onclick="S.pnLim+=300;pintarPanel()">Mostrar más (${fmtN(S.pnLim)} de ${fmtN(vis.length)})</button>` : `<p class="muted">${fmtN(vis.length)} productos</p>`;
 }
@@ -1440,9 +1443,11 @@ async function detallePanel(codLab){
     const f = await api('diferencias', l.inv.id);
     const cont = f.filter(x=>x.contado), conD = cont.filter(x=>x.dif!==0).sort((a,b)=>Math.abs(b.dif*b.precio)-Math.abs(a.dif*a.precio));
     const noc = f.filter(x=>!x.contado && x.sis>0).sort((a,b)=>b.sis*b.precio-a.sis*a.precio);
+    const rc = puedeReconteoPanel();
     const fila = x => `<tr><td>${x.cod?`<div class="thumb" data-foto="${esc(x.cod)}">📦</div>`:''}</td><td class="l">${esc(x.desc)} <span class="muted">${esc(x.cod||x.barra)}</span>${x.cod?` <a href="#" onclick="verHistorial('${esc(x.cod)}');return false">📈</a>`:''}</td><td>${fmtN(x.sis)}${x.aviso?`<div class="badge warn" style="font-size:11px">⚠️ al contar: ${fmtN(x.alCont)}</div>`:''}</td><td>${fmtN(x.fis)}</td>
-      <td class="${x.dif<0?'neg':x.dif>0?'pos':''}">${x.dif>0?'+':''}${fmtN(x.dif)}</td><td class="${x.dif<0?'neg':x.dif>0?'pos':''}">${fmt$(x.dif*x.precio)}</td></tr>`;
-    const head = '<tr><th>Foto</th><th>Producto</th><th>Sistema</th><th>Físico</th><th>Dif.</th><th>Dif. $</th></tr>';
+      <td class="${x.dif<0?'neg':x.dif>0?'pos':''}">${x.dif>0?'+':''}${fmtN(x.dif)}</td><td class="${x.dif<0?'neg':x.dif>0?'pos':''}">${fmt$(x.dif*x.precio)}</td>
+      ${rc?`<td>${x.cod?`<button class="sec" style="padding:6px 10px" onclick="reconteoPanel(${rcReg({cod:x.cod, desc:x.desc, codLab:l.codLab, inv:l.inv.id, sis:x.sis, fis:x.contado?x.fis:null, alCont:x.aviso?x.alCont:null, volverLab:l.codLab})})">🔄</button>`:''}</td>`:''}</tr>`;
+    const head = `<tr><th>Foto</th><th>Producto</th><th>Sistema</th><th>Físico</th><th>Dif.</th><th>Dif. $</th>${rc?'<th>Reconteo</th>':''}</tr>`;
     b.innerHTML = `<div class="fila"><b style="flex:4;font-size:18px">${esc(l.codLab)} ${esc(l.lab)} <span class="est ${l.estado==='Cerrado'?'c':'e'}">${l.estado}</span></b><button class="rojo" style="flex:0 0 52px" onclick="cerrarHistorial()">✕</button></div>
       <div class="muted">Stock sistema ${esc(l.inv.stockAl||'')} · ${l.contados}/${l.prods} contados</div>
       <h3 style="margin:12px 0 4px">✅ Contados con diferencia (${conD.length})</h3>
@@ -1453,6 +1458,158 @@ async function detallePanel(codLab){
     observarFotos('#hist-body');
   } catch(e){ b.innerHTML = `<p>No se pudo cargar: ${esc(e.message)}</p><button class="sec full" onclick="cerrarHistorial()">Cerrar</button>`; }
 }
+// ======================= RECONTEO (confirmado con escaneo) =======================
+// Desde el Panel general: solo QF y en el ciclo actual. Desde la sección de conteo: cualquier operario.
+// En ambos casos se ingresa el total físico y se confirma leyendo el código de barras del envase.
+const RCD = [];
+function rcReg(o){ RCD.push(o); return RCD.length - 1; }
+function puedeReconteoPanel(){ return !!(S.user && S.user.qf && S.panel && S.panel.ciclo && S.panel.ciclo.actual); }
+function puedeReconteoAqui(p){ return !!(p && p.cod && !p.externo && !p.inv && S.inv && !/^CTRL-/.test(S.inv.id)); }
+function reconteoPanel(i){ const o = RCD[i]; if (o) abrirReconteo(Object.assign({origen:'panel'}, o)); }
+function reconteoDesdeConteo(){
+  const a = S.actual; if (!a || !a.prod) return;
+  const p = a.prod, k = clave({cod:p.cod, barra:a.barra});
+  abrirReconteo({origen:'conteo', cod:p.cod, desc:p.desc, codLab:p.codLab||(S.inv&&S.inv.codLab)||'', inv:S.general?'':S.inv.id,
+    sis:stockSis(p), fis:contado(k)?totalDe(k):null, alCont:stockAlContar(p),
+    barra:(S.origen==='camara' && a.barra) ? a.barra : ''});   // recién escaneado con la cámara: ya está confirmado
+}
+function abrirReconteo(o){
+  if (o.origen === 'panel' && !S.user.qf) return toast('Desde el Panel general solo un QF puede ingresar reconteos', 4000);
+  S.rc = Object.assign({barra:'', total:null, teclas:[], ciego: o.origen === 'conteo' && !!S.ciego}, o);
+  $('hist-modal').style.display = 'block';
+  const r = S.rc;
+  $('hist-body').innerHTML = `
+    <div class="fila"><b style="flex:4;font-size:18px">🔄 Reconteo</b><button class="rojo" style="flex:0 0 52px" onclick="cerrarReconteo()">✕</button></div>
+    <div style="font-size:17px;font-weight:700">${esc(r.desc)}</div>
+    <div class="muted">Cod ${esc(r.cod)}${r.codLab?' · Lab '+esc(r.codLab):''}</div>
+    <div class="foto" id="rc-foto"></div>
+    ${r.ciego?'<p class="muted">Conteo ciego: cuenta sin mirar el sistema.</p>':`<div class="fila" style="margin-top:6px">
+      <div><div class="muted">Sistema hoy</div><div class="big">${fmtN(r.sis)}</div></div>
+      <div><div class="muted">Físico registrado</div><div class="big">${r.fis==null?'—':fmtN(r.fis)}</div></div></div>
+    ${r.alCont!=null?`<div class="badge warn">⚠️ Al contar, el sistema tenía ${fmtN(r.alCont)}</div>`:''}`}
+    <h3 style="margin:14px 0 4px">1. Total físico recontado</h3>
+    <div class="qty"><button type="button" class="sec" onclick="rcPaso(-1)">−</button>
+      <input id="rc-total" type="number" inputmode="numeric" min="0" placeholder="0" oninput="rcBoton()">
+      <button type="button" class="sec" onclick="rcPaso(1)">+</button></div>
+    <h3 style="margin:14px 0 4px">2. Confirma escaneando el código del envase</h3>
+    <div id="rc-ok"></div>
+    <div id="rc-reader" style="display:none;margin:6px 0"></div>
+    <div class="fila">
+      <button class="sec" id="rc-cam" onclick="rcCam()">📷 Escanear con cámara</button>
+      <button class="sec" onclick="$('rc-file').click()">📸 Foto del código</button></div>
+    <input type="file" id="rc-file" accept="image/*" capture="environment" style="display:none" onchange="rcFoto(this)">
+    <input id="rc-lector" placeholder="…o pasa el lector de códigos aquí" autocomplete="off" style="margin-top:6px"
+      onkeydown="rcTecla(event)" onpaste="return false" ondrop="return false">
+    <p class="muted" style="font-size:12px;margin:4px 2px">El código no se puede escribir a mano: debe leerse del envase.</p>
+    <button class="full" id="rc-guardar" onclick="guardarReconteo()" disabled>✔ Guardar reconteo</button>
+    <button class="sec full" style="margin-top:8px" onclick="cerrarReconteo()">Cancelar</button>`;
+  cargarFoto(r.cod, 'rc-foto');
+  if (r.barra) rcLeido(r.barra, true);
+  setTimeout(() => { const e = $('rc-total'); if (e) e.focus(); }, 60);
+}
+function rcPaso(d){ const e = $('rc-total'); e.value = Math.max(0, (Number(e.value)||0) + d); rcBoton(); }
+function rcTotal(){ const v = $('rc-total') ? $('rc-total').value : ''; const n = Number(v);
+  return v === '' || !isFinite(n) || n < 0 || Math.floor(n) !== n || n > 99999 ? null : n; }
+function rcBoton(){ const b = $('rc-guardar'); if (b && S.rc) b.disabled = !(S.rc.barra && rcTotal() !== null); }
+function rcLeido(txt, previo){
+  const r = S.rc; if (!r) return;
+  r.barra = String(txt).trim();
+  if (!previo) beep(true);
+  $('rc-ok').innerHTML = `<div class="badge ok">✅ Código leído${previo?' al escanear el producto':''}: ${esc(r.barra)}</div>`;
+  rcBoton();
+}
+// Lector USB/Bluetooth: escribe el código completo en milisegundos. Si se tipea a mano, se rechaza.
+function rcTecla(ev){
+  const r = S.rc; if (!r) return;
+  if (ev.key === 'Enter') {
+    ev.preventDefault();
+    const v = ev.target.value.trim(), k = r.teclas; r.teclas = []; ev.target.value = '';
+    if (!v) return;
+    const rapido = k.length >= 6 && (k[k.length-1] - k[0]) / (k.length - 1) < 60;
+    if (!rapido) { beep(false); return toast('Ese código se escribió a mano. Escanéalo con el lector o la cámara.', 4000); }
+    return rcLeido(v);
+  }
+  if (ev.key && ev.key.length === 1) r.teclas.push(Date.now());
+}
+async function rcCam(){
+  const r = S.rc; if (!r) return;
+  if (r.camOn) return rcStopCam();
+  r.camAntes = r.camAntes || S.camOn; await stopCam();
+  try {
+    $('rc-reader').style.display = 'block';
+    r.cam = r.cam || new Html5Qrcode('rc-reader', {formatsToSupport:FORMATOS(), experimentalFeatures:{useBarCodeDetectorIfSupported:true}, verbose:false});
+    let cand = {};
+    await r.cam.start({facingMode:'environment'}, {fps:12, qrbox:{width:280, height:130}, aspectRatio:1.6}, txt => {
+      const now = Date.now();                       // 2 lecturas iguales seguidas, como en el conteo
+      if (cand.v === txt && now - cand.t < 1500) cand.n++; else cand = {v:txt, n:1};
+      cand.t = now;
+      if (cand.n >= 2) { rcStopCam(); rcLeido(txt); }
+    }, () => {});
+    r.camOn = true; $('rc-cam').textContent = '⏹ Detener cámara';
+  } catch(e){
+    $('rc-reader').style.display = 'none'; r.camOn = false;
+    toast('No pude abrir la cámara ('+(e.name||e)+'). Usa 📸 Foto del código o el lector.', 5000);
+  }
+}
+async function rcStopCam(){
+  const r = S.rc;
+  if (r && r.cam && r.camOn) { r.camOn = false; try { await r.cam.stop(); } catch(e){} }
+  const e = $('rc-reader'); if (e) e.style.display = 'none';
+  const b = $('rc-cam'); if (b) b.textContent = '📷 Escanear con cámara';
+}
+async function rcFoto(input){
+  const f = input.files[0]; if (!f) return;
+  toast('Leyendo código…', 8000);
+  try { rcLeido(await decodificarFoto(f)); toast('Código leído', 1200); }
+  catch(e){ beep(false); toast('No pude leer el código. Toma la foto a unos 15 cm, con las barras horizontales y sin reflejo.', 5000); }
+  input.value = '';
+}
+async function guardarReconteo(){
+  const r = S.rc; if (!r) return;
+  const total = rcTotal();
+  if (total === null) return toast('Ingresa el total físico');
+  if (!r.barra) return toast('Escanea el código del producto');
+  const b = $('rc-guardar'); b.disabled = true; b.textContent = 'Guardando…';
+  try {
+    if (r.origen === 'conteo') {                    // primero se envían los registros pendientes de este equipo
+      for (let i = 0; i < 4 && S.cola.length; i++) { await flush(); if (S.cola.length) await new Promise(ok => setTimeout(ok, 1500)); }
+      if (S.cola.length) throw new Error('hay registros sin enviar en este equipo; espera la conexión');
+    }
+    const x = await api('reconteo', {cod:r.cod, barra:r.barra, total, origen:r.origen, inv:r.inv||'', codLab:r.codLab||'',
+      desc:r.desc, sis:r.sis, lugar:r.origen === 'conteo' ? (S.lugar||'') : ''});
+    beep(true); await rcStopCam(); r.hecho = x;
+    $('hist-body').innerHTML = `<div class="fila"><b style="flex:4;font-size:18px">✅ Reconteo guardado</b><button class="rojo" style="flex:0 0 52px" onclick="cerrarReconteo()">✕</button></div>
+      <div style="font-size:17px;font-weight:700">${esc(x.desc)}</div><div class="muted">Cod ${esc(x.cod)} · Lab ${esc(x.codLab)} ${esc(x.lab||'')}</div>
+      ${r.ciego?`<p>Total físico registrado: <b>${fmtN(x.total)}</b></p>`:`<div class="fila" style="margin-top:8px">
+        <div><div class="muted">Físico</div><div class="big">${fmtN(x.total)}</div><div class="muted">antes ${fmtN(x.antes)}</div></div>
+        <div><div class="muted">Sistema</div><div class="big">${fmtN(x.sistema)}</div></div>
+        <div><div class="muted">Diferencia</div><div class="big ${x.dif<0?'neg':x.dif>0?'pos':''}">${x.dif>0?'+':''}${fmtN(x.dif)}</div></div></div>`}
+      ${x.reabierto?'<div class="badge warn">El inventario de ese laboratorio estaba cerrado y se reabrió. Ciérralo de nuevo para generar su hoja DIF actualizada.</div>':''}
+      <p class="muted" style="font-size:12px">Queda registrado en la hoja Reconteos con tu nombre, la hora y el código escaneado.</p>
+      <button class="full" onclick="cerrarReconteo()">Listo</button>`;
+  } catch(e){
+    beep(false); b.disabled = false; b.textContent = '✔ Guardar reconteo';
+    if (/no corresponde/.test(e.message)) { r.barra = ''; $('rc-ok').innerHTML = `<div class="badge no">❌ ${esc(e.message)}</div>`; rcBoton(); }
+    else toast('No se guardó: '+e.message, 6000);
+  }
+}
+async function cerrarReconteo(){
+  await rcStopCam();
+  const r = S.rc; S.rc = null; $('hist-modal').style.display = 'none';
+  if (!r) return;
+  if (r.origen === 'panel') {
+    if (!r.hecho) return;
+    S.pnProd = null; await cargarPanel(true);
+    if (r.volverLab) detallePanel(r.volverLab);
+    return;
+  }
+  if (r.hecho && S.inv) {
+    try { S.seq++; aplicarEstado(await api('estado', S.inv.id)); } catch(e){}
+    S.actual = null; $('panel').innerHTML = ''; renderTodo();
+  }
+  if (r.camAntes) startCam(); else enfocar('codigo');
+}
+
 // Foto grande (toque sobre la miniatura)
 function verFotoGrande(cod){
   const f = S.fotos[cod]; if (!f || !f.url) return;
