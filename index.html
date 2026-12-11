@@ -293,7 +293,7 @@
 <script>
 // Si alojas este mismo archivo fuera de Google (Netlify, GitHub Pages) para tener cámara en vivo,
 // puedes dejar aquí la URL /exec o escribirla en la pantalla de configuración.
-const APP_VERSION = '2026-12-05m';
+const APP_VERSION = '2026-12-05n';
 const API_URL_DEFAULT = 'https://script.google.com/macros/s/AKfycbw7Y3pu2TLYSuIE4_YFzgK6nmKO8RQVVMMq1TaYM-UpfzIM_kQZsyVJPFv2mkEYvS952Q/exec';
 
 // ======================= ESTADO =======================
@@ -825,7 +825,13 @@ function lugaresDe(k){
 }
 function stockSis(p){ return S.stockSuma.reduce((a,k)=>a+(Number(p[k])||0),0); }
 // stock contra el que se compara: el que había al contar (si el stock se actualizó después) o el actual
-function stockRef(p){ return (p && p.base!=null && contado(p.cod)) ? Number(p.base) : stockSis(p); }
+function stockRef(p){
+  if (!p || p.base == null || !contado(p.cod)) return stockSis(p);
+  // si se volvió a contar (o se cuadró) después del maestro vigente, se compara contra el stock actual
+  const t = (S.srvTot[p.cod] && S.srvTot[p.cod].t) || 0;
+  if ((p.hasta && t > p.hasta) || S.cola.some(x => propio(x) && x.cod === p.cod)) return stockSis(p);
+  return Number(p.base);
+}
 
 // ======================= ESCANEO / BÚSQUEDA =======================
 function variantes(c){ return [...new Set([c, c.replace(/^0+/,''), '0'+c])]; }
