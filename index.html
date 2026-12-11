@@ -15,6 +15,12 @@
   header h1{margin:0;font-size:18px;letter-spacing:.5px}
   header .sub{font-size:13px;opacity:.85;margin-top:2px}
   main{padding:12px;max-width:900px;margin:0 auto}
+  body.ancho main{max-width:1500px}
+  .ptab{width:100%;border-collapse:collapse;font-size:14px;background:#fff}.ptab th{position:sticky;top:0;background:#0b5d3b;color:#fff;cursor:pointer;white-space:nowrap;padding:8px 6px;font-size:13px}
+  .ptab td{padding:7px 6px;border-bottom:1px solid #e3e8e5;text-align:right;white-space:nowrap}.ptab td.l{text-align:left;white-space:normal}.ptab tr:hover td{background:#f3f8f5}
+  .ptab .mini{height:8px;background:#e3e8e5;border-radius:5px;overflow:hidden;min-width:70px}.ptab .mini>i{display:block;height:100%;background:var(--v2)}
+  .kpis{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}@media(min-width:900px){.kpis{grid-template-columns:repeat(6,1fr)}}
+  .kpis .tile b{font-size:22px;display:block}.est{font-size:12px;padding:2px 7px;border-radius:9px;background:#e3e8e5}.est.c{background:#d1e7dd;color:#0f5132}.est.e{background:#fff3cd;color:#664d03}
   .vista{display:none}.vista.on{display:block}
   .card{background:#fff;border-radius:12px;padding:14px;margin-bottom:12px;box-shadow:0 1px 3px rgba(0,0,0,.08)}
   button,.btn{border:0;border-radius:10px;padding:14px 16px;font-size:16px;font-weight:600;cursor:pointer;background:var(--v);color:#fff;text-decoration:none;display:inline-block;text-align:center}
@@ -136,6 +142,7 @@
   <div id="cerrados" class="card lista"><span class="muted">—</span></div>
   <div class="fila"><button class="sec" onclick="verPlano()">🗺️ Plano</button>
     <button class="sec" id="btn-operarios" style="display:none" onclick="verOperarios()">👥 Operarios</button>
+    <button class="sec" id="btn-panel" style="display:none" onclick="verPanel()">🖥️ Panel general</button>
     <button class="sec" onclick="salir()">🚪 Salir</button></div>
   <p class="muted" id="versiones" style="text-align:center"></p>
 </section>
@@ -206,6 +213,23 @@
   <div id="cierre"></div>
 </section>
 
+<!-- ============ PANEL GENERAL ============ -->
+<section class="vista" id="v-panel">
+  <div class="kpis" id="pn-kpis"></div>
+  <div class="card" style="margin-top:10px">
+    <div class="fila" style="flex-wrap:wrap;gap:8px">
+      <input id="pn-q" placeholder="Buscar laboratorio (nombre o código)" oninput="pintarPanel()" style="flex:3;min-width:200px">
+      <button class="sec" style="flex:1;min-width:120px" onclick="cargarPanel()">🔄 Actualizar</button>
+      <button class="sec" style="flex:1;min-width:120px" onclick="exportarPanel()">⬇️ Excel</button>
+    </div>
+    <div class="chips" id="pn-chips"></div>
+    <div class="muted" id="pn-info"></div>
+  </div>
+  <div class="card" style="padding:0;overflow:auto"><table class="ptab" id="pn-tabla"></table></div>
+  <p class="muted" style="font-size:12px">Contados: diferencia = conteo físico − stock que había al contar. No contados: productos con stock en sistema que nadie ha escaneado (sin verificar, no es un faltante confirmado). Toca un laboratorio para ver sus productos.</p>
+  <button class="sec full" onclick="salirPanel()">⬅ Volver a la app de conteo</button>
+</section>
+
 <!-- ============ AVANCE POR LABORATORIO ============ -->
 <section class="vista" id="v-avance">
   <div class="tiles" id="av-tiles"></div>
@@ -259,7 +283,7 @@
 <script>
 // Si alojas este mismo archivo fuera de Google (Netlify, GitHub Pages) para tener cámara en vivo,
 // puedes dejar aquí la URL /exec o escribirla en la pantalla de configuración.
-const APP_VERSION = '2026-12-05k';
+const APP_VERSION = '2026-12-05l';
 const API_URL_DEFAULT = 'https://script.google.com/macros/s/AKfycbw7Y3pu2TLYSuIE4_YFzgK6nmKO8RQVVMMq1TaYM-UpfzIM_kQZsyVJPFv2mkEYvS952Q/exec';
 
 // ======================= ESTADO =======================
@@ -393,6 +417,8 @@ function avisoMudanza(){
 
 async function init(){
   avisoMudanza();
+  // acceso directo al panel: .../#panel o panel.html
+  if (/panel/i.test(location.hash)) { S.irPanel = true; history.replaceState(null, '', location.pathname); }
   await elegirServidor();
   S.rapido = LS.get('rapido', false); S.ciego = LS.get('ciego', true);
   $('t-rapido').checked = S.rapido; $('t-ciego').checked = S.ciego;
@@ -426,6 +452,9 @@ async function irInicio(abrirId){
   pararTimer(); await stopCam(); S.inv=null; S.ctrl=false; document.querySelector('header').style.background='';
   header('INVENTARIO POR LABORATORIO', '👤 '+S.user.nombre+(S.user.rol==='admin'?' (admin)':'')+(S.user.qf?' · QF':''));
   $('btn-operarios').style.display = S.user.rol === 'admin' ? '' : 'none';
+  $('btn-panel').style.display = puedePanel() ? '' : 'none';
+  document.body.classList.remove('ancho');
+  if (S.irPanel && puedePanel()) { S.irPanel = false; return verPanel(); }
   cargarResumen();
   pintarRespaldo();
   api('infoStock').then(i => { $('infostock').textContent = i ? `Stock de la farmacia: ${fmtN(i.n)} productos · ${i.fecha} (cargado ${i.cargado} por ${i.por})` : 'Stock de la farmacia: sin cargar (sube el maestro completo)'; }).catch(()=>{});
@@ -1269,6 +1298,100 @@ function pintarFotoCaja(cod){
 // ======================= PLANO =======================
 const PLANO_URL = IN_GAS ? 'https://inventario-1088.netlify.app/plano.png' : 'plano.png';
 let ZOOM = 1;
+// ======================= PANEL GENERAL =======================
+function puedePanel(){ return !!(S.user && (S.user.rol === 'admin' || S.user.qf)); }
+async function verPanel(){
+  if (!puedePanel()) return toast('El panel es solo para administrador o QF', 4000);
+  pararTimer(); await stopCam(); S.inv = null;
+  document.body.classList.add('ancho');
+  header('🖥️ PANEL GENERAL DEL INVENTARIO', '👤 '+S.user.nombre);
+  S.pnFiltro = S.pnFiltro || 'todos'; S.pnOrden = S.pnOrden || ['nv', -1];
+  show('panel'); cargarPanel();
+  clearInterval(S.pnTimer); S.pnTimer = setInterval(() => { if ($('v-panel').classList.contains('on')) cargarPanel(true); else clearInterval(S.pnTimer); }, 120000);
+}
+function salirPanel(){ clearInterval(S.pnTimer); document.body.classList.remove('ancho'); irInicio(); }
+async function cargarPanel(silencioso){
+  if (!silencioso) $('pn-info').textContent = 'Cargando…';
+  try { S.panel = await api('panel'); pintarPanel(); }
+  catch(e){ $('pn-info').textContent = 'No se pudo cargar: '+e.message; }
+}
+const pctTxt2 = (a,b) => b ? Math.round(a/b*1000)/10 : 0;
+function pintarPanel(){
+  const r = S.panel; if (!r) return;
+  const g = r.global, neto = g.fv + g.sv;
+  $('pn-kpis').innerHTML = `
+    <div class="tile"><span class="muted">Avance farmacia</span><b>${pctTxt2(g.contados, g.prods)}%</b><span class="muted">${fmtN(g.contados)} de ${fmtN(g.prods)} productos con stock</span><div class="bar"><i style="width:${pctTxt2(g.contados,g.prods)}%"></i></div></div>
+    <div class="tile"><span class="muted">Laboratorios</span><b>${g.cerrados} cerrados</b><span class="muted">${g.enCurso} en curso · ${g.sinIniciar} sin iniciar</span></div>
+    <div class="tile"><span class="muted">✅ Faltantes (contados)</span><b class="neg">${fmt$(g.fv)}</b><span class="muted">${fmtN(g.fu)} u</span></div>
+    <div class="tile"><span class="muted">✅ Sobrantes (contados)</span><b class="pos">${fmt$(g.sv)}</b><span class="muted">+${fmtN(g.su)} u</span></div>
+    <div class="tile"><span class="muted">✅ Neto contados</span><b class="${neto<0?'neg':'pos'}">${fmt$(neto)}</b><span class="muted">${fmtN(g.conDif)} productos con diferencia</span></div>
+    <div class="tile"><span class="muted">⏳ No contados (sin verificar)</span><b class="neg">${fmt$(g.nv)}</b><span class="muted">${fmtN(g.nN)} productos · ${fmtN(g.nu)} u</span></div>`;
+  $('pn-info').textContent = `Stock sistema: ${r.stock ? r.stock.fecha : 'sin cargar'} · Valor total en sistema ${fmt$(g.valor)} · actualizado ${r.generado}`;
+  const fil = {todos:['Todos',l=>true], curso:['En curso',l=>l.estado==='En curso'], cerr:['Cerrados',l=>l.estado==='Cerrado'],
+    sin:['Sin iniciar',l=>l.estado==='Sin iniciar'], dif:['Con diferencias',l=>l.conDif>0]};
+  $('pn-chips').innerHTML = Object.entries(fil).map(([k,[t,fn]])=>`<span class="chip ${S.pnFiltro===k?'on':''}" onclick="S.pnFiltro='${k}';pintarPanel()">${t} (${r.labs.filter(fn).length})</span>`).join('');
+  const q = norm($('pn-q').value);
+  const [col, dir] = S.pnOrden;
+  const val = (l,c) => c==='pct' ? pctTxt2(l.contados,l.prods) : c==='neto' ? l.fv+l.sv : c==='lab' ? (l.lab||'') : (l[c]||0);
+  const vis = r.labs.filter(fil[S.pnFiltro][1]).filter(l => !q || norm(l.codLab+' '+l.lab).includes(q))
+    .sort((a,b) => { const x = val(a,col), y = val(b,col); return (typeof x === 'string' ? x.localeCompare(y) : x - y) * dir; });
+  const th = (c,t) => `<th onclick="S.pnOrden=['${c}', S.pnOrden[0]==='${c}' ? -S.pnOrden[1] : -1];pintarPanel()">${t}${col===c?(dir<0?' ▾':' ▴'):''}</th>`;
+  $('pn-tabla').innerHTML = `<tr>${th('lab','Laboratorio')}${th('estado','Estado')}${th('pct','Avance')}${th('conDif','Con dif.')}${th('fv','Faltantes $')}${th('sv','Sobrantes $')}${th('neto','Neto $')}${th('nN','No contados')}${th('nv','Sin verificar $')}${th('valor','Valor sistema $')}</tr>`
+    + vis.map(l => { const p = pctTxt2(l.contados, l.prods), n = l.fv + l.sv;
+      return `<tr onclick="detallePanel('${esc(l.codLab)}')" style="cursor:pointer">
+        <td class="l"><b>${esc(l.codLab)}</b> ${esc(l.lab)}${l.inv&&l.inv.hoja?` · <a href="${esc(l.inv.hoja)}" target="_blank" onclick="event.stopPropagation()">hoja DIF</a>`:''}</td>
+        <td><span class="est ${l.estado==='Cerrado'?'c':l.estado==='En curso'?'e':''}">${l.estado}</span></td>
+        <td><div class="muted" style="font-size:12px">${l.contados}/${l.prods} · ${p}%</div><div class="mini"><i style="width:${p}%"></i></div></td>
+        <td>${l.conDif ? fmtN(l.conDif) : '—'}</td>
+        <td class="${l.fv<0?'neg':''}">${l.fv ? fmt$(l.fv) : '—'}</td>
+        <td class="${l.sv>0?'pos':''}">${l.sv ? fmt$(l.sv) : '—'}</td>
+        <td class="${n<0?'neg':n>0?'pos':''}">${n ? fmt$(n) : '—'}</td>
+        <td>${l.nN ? fmtN(l.nN)+' <span class="muted">('+fmtN(l.nu)+' u)</span>' : '—'}</td>
+        <td>${l.nv ? fmt$(l.nv) : '—'}</td>
+        <td>${fmt$(l.valor)}</td></tr>`; }).join('')
+    + (vis.length ? '' : '<tr><td colspan="10" class="muted">Nada en este filtro</td></tr>');
+}
+async function detallePanel(codLab){
+  const l = (S.panel.labs||[]).find(x => x.codLab === codLab); if (!l) return;
+  const m = $('hist-modal'), b = $('hist-body'); m.style.display = 'block';
+  if (!l.inv) {
+    b.innerHTML = `<div class="fila"><b style="flex:4;font-size:18px">${esc(l.codLab)} ${esc(l.lab)}</b><button class="rojo" style="flex:0 0 52px" onclick="cerrarHistorial()">✕</button></div>
+      <p>Sin iniciar: ${fmtN(l.nN)} productos con stock (${fmtN(l.nu)} u, ${fmt$(l.nv)}) sin verificar.</p>
+      <button class="full" onclick="cerrarHistorial();iniciarLab('${esc(l.codLab)}')">▶ Iniciar inventario de este laboratorio</button>
+      <button class="sec full" style="margin-top:8px" onclick="cerrarHistorial()">Cerrar</button>`;
+    return;
+  }
+  b.innerHTML = '<p>Cargando productos…</p>';
+  try {
+    const f = await api('diferencias', l.inv.id);
+    const cont = f.filter(x=>x.contado), conD = cont.filter(x=>x.dif!==0).sort((a,b)=>Math.abs(b.dif*b.precio)-Math.abs(a.dif*a.precio));
+    const noc = f.filter(x=>!x.contado && x.sis>0).sort((a,b)=>b.sis*b.precio-a.sis*a.precio);
+    const fila = x => `<tr><td class="l">${esc(x.desc)} <span class="muted">${esc(x.cod||x.barra)}</span>${x.cod?` <a href="#" onclick="verHistorial('${esc(x.cod)}');return false">📈</a>`:''}</td><td>${fmtN(x.sis)}</td><td>${fmtN(x.fis)}</td>
+      <td class="${x.dif<0?'neg':x.dif>0?'pos':''}">${x.dif>0?'+':''}${fmtN(x.dif)}</td><td class="${x.dif<0?'neg':x.dif>0?'pos':''}">${fmt$(x.dif*x.precio)}</td></tr>`;
+    const head = '<tr><th>Producto</th><th>Sistema</th><th>Físico</th><th>Dif.</th><th>Dif. $</th></tr>';
+    b.innerHTML = `<div class="fila"><b style="flex:4;font-size:18px">${esc(l.codLab)} ${esc(l.lab)} <span class="est ${l.estado==='Cerrado'?'c':'e'}">${l.estado}</span></b><button class="rojo" style="flex:0 0 52px" onclick="cerrarHistorial()">✕</button></div>
+      <div class="muted">Stock sistema ${esc(l.inv.stockAl||'')} · ${l.contados}/${l.prods} contados</div>
+      <h3 style="margin:12px 0 4px">✅ Contados con diferencia (${conD.length})</h3>
+      <div style="overflow:auto"><table class="ptab">${head}${conD.map(fila).join('') || '<tr><td colspan="5" class="muted">Sin diferencias 🎉</td></tr>'}</table></div>
+      <h3 style="margin:14px 0 4px">⏳ No contados con stock (${noc.length}) · ${fmt$(noc.reduce((s,x)=>s+x.sis*x.precio,0))}</h3>
+      <div style="overflow:auto"><table class="ptab">${head}${noc.map(fila).join('') || '<tr><td colspan="5" class="muted">Todo contado 🎉</td></tr>'}</table></div>
+      <button class="sec full" style="margin-top:10px" onclick="cerrarHistorial()">Cerrar</button>`;
+  } catch(e){ b.innerHTML = `<p>No se pudo cargar: ${esc(e.message)}</p><button class="sec full" onclick="cerrarHistorial()">Cerrar</button>`; }
+}
+async function iniciarLab(codLab){
+  try { const r = await api('crearDesdeStock', codLab); toast('Inventario iniciado'); cargarPanel(true); }
+  catch(e){ toast('Error: '+e.message, 4000); }
+}
+function exportarPanel(){
+  const r = S.panel; if (!r) return;
+  const data = r.labs.map(l => ({'Cód. Lab':l.codLab, Laboratorio:l.lab, Estado:l.estado, 'Productos con stock':l.prods, Contados:l.contados,
+    'Avance %':pctTxt2(l.contados,l.prods), 'Con diferencia':l.conDif, 'Faltantes u':l.fu, 'Faltantes $':l.fv, 'Sobrantes u':l.su, 'Sobrantes $':l.sv,
+    'Neto contados $':l.fv+l.sv, 'No contados (prod.)':l.nN, 'No contados u':l.nu, 'Sin verificar $':l.nv, 'Valor sistema $':l.valor, 'Hoja DIF': l.inv&&l.inv.hoja||''}));
+  try { const ws = XLSX.utils.json_to_sheet(data), wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, 'Panel');
+    XLSX.writeFile(wb, `Panel inventario 1088 ${new Date().toISOString().slice(0,10)}.xlsx`); }
+  catch(e){ toast('No se pudo descargar: '+e.message, 4000); }
+}
+
 // ======================= HISTORIAL POR PRODUCTO =======================
 async function verHistorial(cod){
   const m = $('hist-modal'), b = $('hist-body');
