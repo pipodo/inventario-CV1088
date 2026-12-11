@@ -215,10 +215,17 @@
 
 <!-- ============ PANEL GENERAL ============ -->
 <section class="vista" id="v-panel">
+  <div class="card fila" style="flex-wrap:wrap;gap:8px;align-items:center">
+    <div style="flex:2;min-width:220px"><div class="muted">Ciclo de inventario</div><select id="pn-sel" onchange="S.pnCiclo=this.value;S.pnProd=null;cargarPanel()" style="font-size:16px;padding:8px;width:100%"></select></div>
+    <button class="sec" style="flex:1;min-width:160px" onclick="verCiclosAnteriores()">📚 Inventarios anteriores</button>
+    <button class="rojo" id="pn-nuevo" style="flex:1;min-width:200px;display:none" onclick="dialogoNuevoCiclo()">🔁 Cerrar ciclo y empezar reconteo</button>
+  </div>
+  <div id="pn-aviso"></div>
   <div class="kpis" id="pn-kpis"></div>
+  <div class="chips" id="pn-tabs" style="margin-top:10px"></div>
   <div class="card" style="margin-top:10px">
     <div class="fila" style="flex-wrap:wrap;gap:8px">
-      <input id="pn-q" placeholder="Buscar laboratorio (nombre o código)" oninput="pintarPanel()" style="flex:3;min-width:200px">
+      <input id="pn-q" placeholder="Buscar laboratorio (nombre o código)" oninput="S.pnLim=200;pintarPanel()" style="flex:3;min-width:200px">
       <button class="sec" style="flex:1;min-width:120px" onclick="cargarPanel()">🔄 Actualizar</button>
       <button class="sec" style="flex:1;min-width:120px" onclick="exportarPanel()">⬇️ Excel</button>
     </div>
@@ -226,6 +233,7 @@
     <div class="muted" id="pn-info"></div>
   </div>
   <div class="card" style="padding:0;overflow:auto"><table class="ptab" id="pn-tabla"></table></div>
+  <div id="pn-mas"></div>
   <p class="muted" style="font-size:12px">Contados: diferencia = conteo físico − stock que había al contar. No contados: productos con stock en sistema que nadie ha escaneado (sin verificar, no es un faltante confirmado). Toca un laboratorio para ver sus productos.</p>
   <button class="sec full" onclick="salirPanel()">⬅ Volver a la app de conteo</button>
 </section>
@@ -283,7 +291,7 @@
 <script>
 // Si alojas este mismo archivo fuera de Google (Netlify, GitHub Pages) para tener cámara en vivo,
 // puedes dejar aquí la URL /exec o escribirla en la pantalla de configuración.
-const APP_VERSION = '2026-12-05l';
+const APP_VERSION = '2026-12-05m';
 const API_URL_DEFAULT = 'https://script.google.com/macros/s/AKfycbw7Y3pu2TLYSuIE4_YFzgK6nmKO8RQVVMMq1TaYM-UpfzIM_kQZsyVJPFv2mkEYvS952Q/exec';
 
 // ======================= ESTADO =======================
@@ -1194,6 +1202,7 @@ async function cargarResumen(){
         <div style="flex:3;font-size:14px"><b>${fmtN(g.prodsCont)}</b> de ${fmtN(g.prods)} productos con stock contados<br>
         <b>${fmtN(g.unidCont)}</b> de ${fmtN(g.unid)} unidades<br>
         Laboratorios: ${g.labsAbiertos} en curso · ${g.labsCerrados} cerrados · ${g.labs} en total</div></div>
+      ${r.ciclo ? `<div class="muted">🔁 Ciclo actual: <b>${esc(r.ciclo.nombre)}</b>${r.ciclo.inicio?' (desde '+esc(r.ciclo.inicio)+')':''} · <a href="#" onclick="verCiclosAnteriores();return false">📚 Inventarios anteriores</a></div>` : ''}
       <div class="bar big"><i style="width:${p}%"></i></div>
       ${r.stock ? `<div class="muted">Stock sistema al ${esc(r.stock.fecha)}</div>` : '<div class="muted">Sube el maestro completo para ver el total de la farmacia.</div>'}
       <button class="full" onclick="verAvance()">📊 Ver avance por laboratorio</button>`;
@@ -1306,33 +1315,51 @@ async function verPanel(){
   document.body.classList.add('ancho');
   header('🖥️ PANEL GENERAL DEL INVENTARIO', '👤 '+S.user.nombre);
   S.pnFiltro = S.pnFiltro || 'todos'; S.pnOrden = S.pnOrden || ['nv', -1];
+  S.pnTab = S.pnTab || 'labs'; S.pnPF = S.pnPF || 'dif'; S.pnPO = S.pnPO || ['dv', 1]; S.pnLim = 200;
   show('panel'); cargarPanel();
   clearInterval(S.pnTimer); S.pnTimer = setInterval(() => { if ($('v-panel').classList.contains('on')) cargarPanel(true); else clearInterval(S.pnTimer); }, 120000);
 }
 function salirPanel(){ clearInterval(S.pnTimer); document.body.classList.remove('ancho'); irInicio(); }
 async function cargarPanel(silencioso){
   if (!silencioso) $('pn-info').textContent = 'Cargando…';
-  try { S.panel = await api('panel'); pintarPanel(); }
-  catch(e){ $('pn-info').textContent = 'No se pudo cargar: '+e.message; }
+  try {
+    S.panel = await api('panel', S.pnCiclo || '');
+    if (S.pnTab === 'prods') S.pnProd = await api('panelProductos', S.pnCiclo || '');
+    pintarPanel();
+  } catch(e){ $('pn-info').textContent = 'No se pudo cargar: '+e.message; }
+}
+async function tabPanel(t){
+  S.pnTab = t; S.pnLim = 200; $('pn-q').value = '';
+  $('pn-q').placeholder = t === 'prods' ? 'Buscar producto (nombre, código o laboratorio)' : 'Buscar laboratorio (nombre o código)';
+  if (t === 'prods' && !S.pnProd) { pintarPanel(); $('pn-info').textContent = 'Cargando todos los productos…';
+    try { S.pnProd = await api('panelProductos', S.pnCiclo || ''); } catch(e){ return toast('No se pudo cargar: '+e.message, 5000); } }
+  pintarPanel();
 }
 const pctTxt2 = (a,b) => b ? Math.round(a/b*1000)/10 : 0;
+const fFecha = ms => ms ? new Date(ms).toLocaleDateString('es-CL',{day:'2-digit',month:'2-digit',year:'2-digit'}) : '—';
 function pintarPanel(){
   const r = S.panel; if (!r) return;
-  const g = r.global, neto = g.fv + g.sv;
+  const g = r.global, neto = g.fv + g.sv, c = r.ciclo || {};
+  $('pn-sel').innerHTML = (r.ciclos||[]).map(x => `<option value="${esc(x.id)}" ${x.id===c.id?'selected':''}>${esc(x.nombre)}${x.id===(r.ciclos[0]||{}).id?' (actual)':''}</option>`).join('');
+  $('pn-nuevo').style.display = (S.user.rol === 'admin' && c.actual) ? '' : 'none';
+  $('pn-aviso').innerHTML = c.actual ? '' : `<div class="card" style="background:#fff3cd">📚 Estás viendo un ciclo anterior (<b>${esc(c.nombre)}</b>), solo lectura. Elige el ciclo actual arriba para volver.</div>`;
   $('pn-kpis').innerHTML = `
-    <div class="tile"><span class="muted">Avance farmacia</span><b>${pctTxt2(g.contados, g.prods)}%</b><span class="muted">${fmtN(g.contados)} de ${fmtN(g.prods)} productos con stock</span><div class="bar"><i style="width:${pctTxt2(g.contados,g.prods)}%"></i></div></div>
+    <div class="tile"><span class="muted">Avance ${esc(c.nombre||'')}</span><b>${pctTxt2(g.contados, g.prods)}%</b><span class="muted">${fmtN(g.contados)} de ${fmtN(g.prods)} productos con stock</span><div class="bar"><i style="width:${pctTxt2(g.contados,g.prods)}%"></i></div></div>
     <div class="tile"><span class="muted">Laboratorios</span><b>${g.cerrados} cerrados</b><span class="muted">${g.enCurso} en curso · ${g.sinIniciar} sin iniciar</span></div>
     <div class="tile"><span class="muted">✅ Faltantes (contados)</span><b class="neg">${fmt$(g.fv)}</b><span class="muted">${fmtN(g.fu)} u</span></div>
     <div class="tile"><span class="muted">✅ Sobrantes (contados)</span><b class="pos">${fmt$(g.sv)}</b><span class="muted">+${fmtN(g.su)} u</span></div>
     <div class="tile"><span class="muted">✅ Neto contados</span><b class="${neto<0?'neg':'pos'}">${fmt$(neto)}</b><span class="muted">${fmtN(g.conDif)} productos con diferencia</span></div>
     <div class="tile"><span class="muted">⏳ No contados (sin verificar)</span><b class="neg">${fmt$(g.nv)}</b><span class="muted">${fmtN(g.nN)} productos · ${fmtN(g.nu)} u</span></div>`;
+  $('pn-tabs').innerHTML = [['labs','🏷️ Por laboratorio'],['prods','📦 Por producto (SKU)']].map(([k,t]) => `<span class="chip ${S.pnTab===k?'on':''}" onclick="tabPanel('${k}')">${t}</span>`).join('');
   $('pn-info').textContent = `Stock sistema: ${r.stock ? r.stock.fecha : 'sin cargar'} · Valor total en sistema ${fmt$(g.valor)} · actualizado ${r.generado}`;
+  if (S.pnTab === 'prods') return pintarProductos();
+  $('pn-mas').innerHTML = '';
   const fil = {todos:['Todos',l=>true], curso:['En curso',l=>l.estado==='En curso'], cerr:['Cerrados',l=>l.estado==='Cerrado'],
     sin:['Sin iniciar',l=>l.estado==='Sin iniciar'], dif:['Con diferencias',l=>l.conDif>0]};
   $('pn-chips').innerHTML = Object.entries(fil).map(([k,[t,fn]])=>`<span class="chip ${S.pnFiltro===k?'on':''}" onclick="S.pnFiltro='${k}';pintarPanel()">${t} (${r.labs.filter(fn).length})</span>`).join('');
   const q = norm($('pn-q').value);
   const [col, dir] = S.pnOrden;
-  const val = (l,c) => c==='pct' ? pctTxt2(l.contados,l.prods) : c==='neto' ? l.fv+l.sv : c==='lab' ? (l.lab||'') : (l[c]||0);
+  const val = (l,c) => c==='pct' ? pctTxt2(l.contados,l.prods) : c==='neto' ? l.fv+l.sv : c==='lab' ? (l.lab||'') : c==='estado' ? l.estado : (l[c]||0);
   const vis = r.labs.filter(fil[S.pnFiltro][1]).filter(l => !q || norm(l.codLab+' '+l.lab).includes(q))
     .sort((a,b) => { const x = val(a,col), y = val(b,col); return (typeof x === 'string' ? x.localeCompare(y) : x - y) * dir; });
   const th = (c,t) => `<th onclick="S.pnOrden=['${c}', S.pnOrden[0]==='${c}' ? -S.pnOrden[1] : -1];pintarPanel()">${t}${col===c?(dir<0?' ▾':' ▴'):''}</th>`;
@@ -1351,13 +1378,45 @@ function pintarPanel(){
         <td>${fmt$(l.valor)}</td></tr>`; }).join('')
     + (vis.length ? '' : '<tr><td colspan="10" class="muted">Nada en este filtro</td></tr>');
 }
+// Filas de productos: [codLab, lab, cod, desc, contado, sistema, fisico, dif, precio, ultimo, lugares, inv]
+function filtrosProd(){
+  return {dif:['Con diferencia',f=>f[4]&&f[7]!==0], falt:['Faltantes',f=>f[4]&&f[7]<0], sobr:['Sobrantes',f=>f[4]&&f[7]>0],
+    cont:['Contados',f=>f[4]], noc:['No contados',f=>!f[4]], todos:['Todos',f=>true]};
+}
+function prodsVisibles(){
+  const P = (S.pnProd && S.pnProd.filas) || [], fil = filtrosProd();
+  const q = norm($('pn-q').value);
+  const [col, dir] = S.pnPO;
+  const v = (f,c) => ({lab:f[0]+' '+f[1], cod:f[2], desc:f[3], sis:f[5], fis:f[6], dif:f[7], dv:f[4]?f[7]*f[8]:-f[5]*f[8], precio:f[8], ult:f[9]})[c];
+  return P.filter(fil[S.pnPF][1]).filter(f => !q || norm(f[0]+' '+f[1]+' '+f[2]+' '+f[3]).includes(q))
+    .sort((a,b) => { const x = v(a,col), y = v(b,col); return (typeof x === 'string' ? String(x).localeCompare(y) : x - y) * dir; });
+}
+function pintarProductos(){
+  const P = (S.pnProd && S.pnProd.filas) || [], fil = filtrosProd();
+  $('pn-chips').innerHTML = Object.entries(fil).map(([k,[t,fn]])=>`<span class="chip ${S.pnPF===k?'on':''}" onclick="S.pnPF='${k}';S.pnLim=200;pintarPanel()">${t} (${fmtN(P.filter(fn).length)})</span>`).join('');
+  const vis = prodsVisibles(), [col, dir] = S.pnPO;
+  const th = (c,t) => `<th onclick="S.pnPO=['${c}', S.pnPO[0]==='${c}' ? -S.pnPO[1] : (${c==='dv'||c==='dif'}?1:-1)];pintarPanel()">${t}${col===c?(dir<0?' ▾':' ▴'):''}</th>`;
+  $('pn-tabla').innerHTML = `<tr>${th('lab','Laboratorio')}${th('desc','Producto')}<th>Estado</th>${th('sis','Sistema')}${th('fis','Físico')}${th('dif','Dif.')}${th('dv','Dif. $')}${th('ult','Último conteo')}<th>Lugares</th></tr>`
+    + vis.slice(0, S.pnLim).map(f => { const dv = f[7]*f[8];
+      return `<tr onclick="${f[2]?`verHistorial('${esc(f[2])}')`:''}" style="cursor:pointer">
+        <td class="l"><b>${esc(f[0])}</b> <span class="muted">${esc(f[1])}</span></td>
+        <td class="l">${esc(f[3])} <span class="muted">${esc(f[2])}</span> 📈</td>
+        <td><span class="est ${f[4]?'c':''}">${f[4]?'Contado':'No contado'}</span></td>
+        <td>${fmtN(f[5])}</td><td>${f[4]?fmtN(f[6]):'—'}</td>
+        <td class="${f[4]&&f[7]<0?'neg':f[4]&&f[7]>0?'pos':''}">${f[4]?(f[7]>0?'+':'')+fmtN(f[7]):'—'}</td>
+        <td class="${f[4]&&dv<0?'neg':f[4]&&dv>0?'pos':''}">${f[4]?fmt$(dv):'<span class="muted">'+fmt$(f[5]*f[8])+' sin verificar</span>'}</td>
+        <td>${fFecha(f[9])}</td><td class="l" style="font-size:12px">${esc(f[10]||'')}</td></tr>`; }).join('')
+    + (vis.length ? '' : '<tr><td colspan="9" class="muted">Nada en este filtro</td></tr>');
+  $('pn-mas').innerHTML = vis.length > S.pnLim ? `<button class="sec full" onclick="S.pnLim+=300;pintarPanel()">Mostrar más (${fmtN(S.pnLim)} de ${fmtN(vis.length)})</button>` : `<p class="muted">${fmtN(vis.length)} productos</p>`;
+}
 async function detallePanel(codLab){
   const l = (S.panel.labs||[]).find(x => x.codLab === codLab); if (!l) return;
   const m = $('hist-modal'), b = $('hist-body'); m.style.display = 'block';
   if (!l.inv) {
+    const act = S.panel.ciclo && S.panel.ciclo.actual;
     b.innerHTML = `<div class="fila"><b style="flex:4;font-size:18px">${esc(l.codLab)} ${esc(l.lab)}</b><button class="rojo" style="flex:0 0 52px" onclick="cerrarHistorial()">✕</button></div>
       <p>Sin iniciar: ${fmtN(l.nN)} productos con stock (${fmtN(l.nu)} u, ${fmt$(l.nv)}) sin verificar.</p>
-      <button class="full" onclick="cerrarHistorial();iniciarLab('${esc(l.codLab)}')">▶ Iniciar inventario de este laboratorio</button>
+      ${act?`<button class="full" onclick="cerrarHistorial();iniciarLab('${esc(l.codLab)}')">▶ Iniciar inventario de este laboratorio</button>`:''}
       <button class="sec full" style="margin-top:8px" onclick="cerrarHistorial()">Cerrar</button>`;
     return;
   }
@@ -1379,17 +1438,72 @@ async function detallePanel(codLab){
   } catch(e){ b.innerHTML = `<p>No se pudo cargar: ${esc(e.message)}</p><button class="sec full" onclick="cerrarHistorial()">Cerrar</button>`; }
 }
 async function iniciarLab(codLab){
-  try { const r = await api('crearDesdeStock', codLab); toast('Inventario iniciado'); cargarPanel(true); }
+  try { await api('crearDesdeStock', codLab); toast('Inventario iniciado'); cargarPanel(true); }
   catch(e){ toast('Error: '+e.message, 4000); }
 }
 function exportarPanel(){
   const r = S.panel; if (!r) return;
-  const data = r.labs.map(l => ({'Cód. Lab':l.codLab, Laboratorio:l.lab, Estado:l.estado, 'Productos con stock':l.prods, Contados:l.contados,
-    'Avance %':pctTxt2(l.contados,l.prods), 'Con diferencia':l.conDif, 'Faltantes u':l.fu, 'Faltantes $':l.fv, 'Sobrantes u':l.su, 'Sobrantes $':l.sv,
-    'Neto contados $':l.fv+l.sv, 'No contados (prod.)':l.nN, 'No contados u':l.nu, 'Sin verificar $':l.nv, 'Valor sistema $':l.valor, 'Hoja DIF': l.inv&&l.inv.hoja||''}));
-  try { const ws = XLSX.utils.json_to_sheet(data), wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, 'Panel');
-    XLSX.writeFile(wb, `Panel inventario 1088 ${new Date().toISOString().slice(0,10)}.xlsx`); }
+  const ciclo = (r.ciclo && r.ciclo.nombre) || '';
+  let data, hoja;
+  if (S.pnTab === 'prods') {
+    hoja = 'Productos';
+    data = prodsVisibles().map(f => ({'Cód. Lab':f[0], Laboratorio:f[1], Cod:f[2], Producto:f[3], Estado:f[4]?'Contado':'No contado', 'Stock sistema':f[5],
+      'Conteo físico':f[4]?f[6]:'', Diferencia:f[4]?f[7]:'', 'Precio lista':f[8], 'Dif. valorizada':f[4]?f[7]*f[8]:'', 'Sin verificar $':f[4]?'':f[5]*f[8],
+      'Último conteo': f[9]?new Date(f[9]).toLocaleString('es-CL'):'', Lugares:f[10]||''}));
+  } else {
+    hoja = 'Laboratorios';
+    data = r.labs.map(l => ({'Cód. Lab':l.codLab, Laboratorio:l.lab, Estado:l.estado, 'Productos con stock':l.prods, Contados:l.contados,
+      'Avance %':pctTxt2(l.contados,l.prods), 'Con diferencia':l.conDif, 'Faltantes u':l.fu, 'Faltantes $':l.fv, 'Sobrantes u':l.su, 'Sobrantes $':l.sv,
+      'Neto contados $':l.fv+l.sv, 'No contados (prod.)':l.nN, 'No contados u':l.nu, 'Sin verificar $':l.nv, 'Valor sistema $':l.valor, 'Hoja DIF': l.inv&&l.inv.hoja||''}));
+  }
+  try { const ws = XLSX.utils.json_to_sheet(data), wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, hoja);
+    XLSX.writeFile(wb, `Panel ${hoja} ${ciclo} ${new Date().toISOString().slice(0,10)}.xlsx`); }
   catch(e){ toast('No se pudo descargar: '+e.message, 4000); }
+}
+// ---------- Ciclos de reconteo ----------
+function dialogoNuevoCiclo(){
+  const c = S.panel.ciclo || {}, g = S.panel.global;
+  const d = new Date(); const sig = new Date(d.getFullYear(), d.getMonth() + (d.getDate() > 15 ? 1 : 0), 1);
+  const nom = sig.toLocaleDateString('es-CL',{month:'long', year:'numeric'}).replace(/^./, x=>x.toUpperCase()).replace(' de ', ' ');
+  $('hist-modal').style.display = 'block';
+  $('hist-body').innerHTML = `<div class="fila"><b style="flex:4;font-size:18px">🔁 Cerrar ciclo ${esc(c.nombre)} y empezar reconteo</b><button class="rojo" style="flex:0 0 52px" onclick="cerrarHistorial()">✕</button></div>
+    <p>Al cerrar el ciclo:</p>
+    <ul><li>Se guarda una hoja <b>CICLO ${esc(c.nombre)}</b> con todos los productos (contados y no contados) y una fila en la pestaña <b>Ciclos</b>. Quedan visibles en 📚 Inventarios anteriores.</li>
+      <li>Se cierran los ${g.enCurso} laboratorios en curso. No se borra ningún conteo: el historial de cada producto los conserva.</li>
+      <li>El nuevo ciclo parte de cero: todos los laboratorios quedan "sin iniciar" y se vuelve a contar todo.</li>
+      <li>Controlados (QF) no se ven afectados.</li></ul>
+    <p><b>Hoy:</b> ${pctTxt2(g.contados,g.prods)}% contado · ${fmtN(g.nN)} productos sin contar (${fmt$(g.nv)} sin verificar).</p>
+    <label class="muted">Nombre del nuevo ciclo</label><input id="nc-nombre" value="${esc(nom)}">
+    <label class="muted" style="margin-top:8px;display:block">Para confirmar escribe CERRAR</label><input id="nc-ok" placeholder="CERRAR" autocomplete="off">
+    <button class="rojo full" style="margin-top:10px" onclick="nuevoCiclo(this)">Cerrar ${esc(c.nombre)} y empezar el nuevo ciclo</button>
+    <button class="sec full" style="margin-top:8px" onclick="cerrarHistorial()">Cancelar</button>`;
+}
+async function nuevoCiclo(btn){
+  if ($('nc-ok').value.trim().toUpperCase() !== 'CERRAR') return toast('Escribe CERRAR para confirmar', 3000);
+  btn.disabled = true; btn.textContent = 'Cerrando ciclo y generando hoja… (puede tardar 1 min)';
+  try {
+    const r = await api('nuevoCiclo', $('nc-nombre').value.trim());
+    $('hist-body').innerHTML = `<h3>✅ Ciclo ${esc(r.anterior.nombre)} cerrado</h3><p>${r.cerrados} laboratorios cerrados. Ahora estás en <b>${esc(r.nuevo.nombre)}</b>.</p>
+      <p><a href="${esc(r.url)}" target="_blank">Abrir hoja del ciclo ${esc(r.anterior.nombre)}</a></p><button class="full" onclick="cerrarHistorial()">Listo</button>`;
+    S.pnCiclo = ''; S.pnProd = null; cargarPanel();
+  } catch(e){ btn.disabled = false; btn.textContent = 'Reintentar'; toast('Error: '+e.message, 6000); }
+}
+async function verCiclosAnteriores(){
+  const m = $('hist-modal'), b = $('hist-body'); m.style.display = 'block'; b.innerHTML = '<p>Cargando…</p>';
+  try {
+    const L = await api('ciclosAnteriores'), ver$ = puedePanel();
+    b.innerHTML = `<div class="fila"><b style="flex:4;font-size:18px">📚 Inventarios anteriores</b><button class="rojo" style="flex:0 0 52px" onclick="cerrarHistorial()">✕</button></div>`
+      + (L.length ? L.map(c => `<div class="card" style="box-shadow:none;border:1px solid #e3e8e5">
+        <b style="font-size:17px">${esc(c.nombre)}</b> <span class="muted">${esc(c.inicio||'')} → ${esc(c.cierre)} · cerrado por ${esc(c.por)}</span>
+        <div class="bar"><i style="width:${pctTxt2(c.contados,c.prods)}%"></i></div>
+        <div>${pctTxt2(c.contados,c.prods)}% contado (${fmtN(c.contados)} de ${fmtN(c.prods)} productos) · ${fmtN(c.conDif)} con diferencia · ${esc(c.labs)}</div>
+        <div>Faltantes ${fmtN(c.fu)} u · Sobrantes +${fmtN(c.su)} u · No contados ${fmtN(c.nN)} (${fmtN(c.nu)} u)</div>
+        ${ver$ ? `<div>Faltantes <b class="neg">${fmt$(c.fv)}</b> · Sobrantes <b class="pos">${fmt$(c.sv)}</b> · Neto <b>${fmt$(c.neto)}</b> · Sin verificar ${fmt$(c.nv)}</div>
+          <div class="fila" style="margin-top:6px">${c.hoja?`<a class="sec" style="text-align:center;padding:10px;border-radius:10px;background:#e3e8e5;text-decoration:none" href="${esc(c.hoja)}" target="_blank">📄 Hoja del ciclo</a>`:''}
+          <button class="sec" onclick="cerrarHistorial();S.pnCiclo='${esc(c.id)}';S.pnProd=null;${$('v-panel').classList.contains('on')?'cargarPanel()':'verPanel()'}">🖥️ Ver en el panel</button></div>` : ''}
+        </div>`).join('') : '<p class="muted">Todavía no se ha cerrado ningún ciclo. El primero queda guardado aquí al usar "Cerrar ciclo y empezar reconteo" en el panel.</p>')
+      + `<button class="sec full" style="margin-top:8px" onclick="cerrarHistorial()">Cerrar</button>`;
+  } catch(e){ b.innerHTML = `<p>No se pudo cargar: ${esc(e.message)}</p><button class="sec full" onclick="cerrarHistorial()">Cerrar</button>`; }
 }
 
 // ======================= HISTORIAL POR PRODUCTO =======================
