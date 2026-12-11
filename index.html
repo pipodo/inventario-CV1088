@@ -373,7 +373,22 @@ function revisarVersion(v){
   return false;
 }
 
+// La app se mudó a GitHub Pages: en la dirección antigua (Netlify) se muestra un aviso con el enlace nuevo.
+const URL_NUEVA = 'https://pipodo.github.io/inventario-CV1088/';
+function avisoMudanza(){
+  if (!/netlify\.app$/.test(location.hostname)) return;
+  let pend = 0;
+  try { for (let i=0;i<localStorage.length;i++){ const k=localStorage.key(i); if (k && k.indexOf('inv_cola_')===0){ const v=JSON.parse(localStorage.getItem(k)||'[]'); pend += (v||[]).length; } } } catch(e){}
+  const d = document.createElement('div');
+  d.style.cssText = 'position:sticky;top:0;z-index:999;background:#fff3cd;color:#664d03;padding:10px 12px;font-size:15px;border-bottom:2px solid #ffda6a';
+  d.innerHTML = pend
+    ? `🚚 <b>La app se mudó.</b> Este equipo tiene <b>${pend} registro(s) por enviar</b>: entra al inventario y espera "✓ sincronizado" antes de cambiarte a la nueva dirección.<br><a href="${URL_NUEVA}">${URL_NUEVA}</a>`
+    : `🚚 <b>La app se mudó a una nueva dirección.</b> Guárdala y úsala desde ahora (tendrás que ingresar tu código una vez): <a href="${URL_NUEVA}"><b>Abrir nueva dirección</b></a>`;
+  document.body.prepend(d);
+}
+
 async function init(){
+  avisoMudanza();
   await elegirServidor();
   S.rapido = LS.get('rapido', false); S.ciego = LS.get('ciego', true);
   $('t-rapido').checked = S.rapido; $('t-ciego').checked = S.ciego;
