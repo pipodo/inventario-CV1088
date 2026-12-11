@@ -293,7 +293,7 @@
 <script>
 // Si alojas este mismo archivo fuera de Google (Netlify, GitHub Pages) para tener cámara en vivo,
 // puedes dejar aquí la URL /exec o escribirla en la pantalla de configuración.
-const APP_VERSION = '2026-12-05n';
+const APP_VERSION = '2026-12-05o';
 const API_URL_DEFAULT = 'https://script.google.com/macros/s/AKfycbw7Y3pu2TLYSuIE4_YFzgK6nmKO8RQVVMMq1TaYM-UpfzIM_kQZsyVJPFv2mkEYvS952Q/exec';
 
 // ======================= ESTADO =======================
@@ -1389,13 +1389,14 @@ function pintarPanel(){
 // Filas de productos: [codLab, lab, cod, desc, contado, sistema, fisico, dif, precio, ultimo, lugares, inv]
 function filtrosProd(){
   return {dif:['Con diferencia',f=>f[4]&&f[7]!==0], falt:['Faltantes',f=>f[4]&&f[7]<0], sobr:['Sobrantes',f=>f[4]&&f[7]>0],
+    rec:['🔄 Stock cambió (recontar)',f=>f[4]&&f[12]!=null&&f[12]!==f[5]],
     cont:['Contados',f=>f[4]], noc:['No contados',f=>!f[4]], todos:['Todos',f=>true]};
 }
 function prodsVisibles(){
   const P = (S.pnProd && S.pnProd.filas) || [], fil = filtrosProd();
   const q = norm($('pn-q').value);
   const [col, dir] = S.pnPO;
-  const v = (f,c) => ({lab:f[0]+' '+f[1], cod:f[2], desc:f[3], sis:f[5], fis:f[6], dif:f[7], dv:f[4]?f[7]*f[8]:-f[5]*f[8], precio:f[8], ult:f[9]})[c];
+  const v = (f,c) => ({lab:f[0]+' '+f[1], cod:f[2], desc:f[3], sis:f[12]!=null?f[12]:f[5], fis:f[6], dif:f[7], dv:f[4]?f[7]*f[8]:-f[5]*f[8], precio:f[8], ult:f[9]})[c];
   return P.filter(fil[S.pnPF][1]).filter(f => !q || norm(f[0]+' '+f[1]+' '+f[2]+' '+f[3]).includes(q))
     .sort((a,b) => { const x = v(a,col), y = v(b,col); return (typeof x === 'string' ? String(x).localeCompare(y) : x - y) * dir; });
 }
@@ -1409,9 +1410,9 @@ function pintarProductos(){
       return `<tr onclick="${f[2]?`verHistorial('${esc(f[2])}')`:''}" style="cursor:pointer">
         <td>${f[2]?`<div class="thumb" data-foto="${esc(f[2])}">📦</div>`:''}</td>
         <td class="l"><b>${esc(f[0])}</b> <span class="muted">${esc(f[1])}</span></td>
-        <td class="l">${esc(f[3])} <span class="muted">${esc(f[2])}</span> 📈</td>
+        <td class="l">${esc(f[3])} <span class="muted">${esc(f[2])}</span> 📈${f[4]&&f[12]!=null&&f[12]!==f[5]?'<div class="badge warn" style="font-size:11px">🔄 stock cambió desde el conteo: recontar</div>':''}</td>
         <td><span class="est ${f[4]?'c':''}">${f[4]?'Contado':'No contado'}</span></td>
-        <td>${fmtN(f[5])}</td><td>${f[4]?fmtN(f[6]):'—'}</td>
+        <td>${fmtN(f[12]!=null?f[12]:f[5])}${f[4]&&f[12]!=null&&f[12]!==f[5]?`<div class="muted" style="font-size:12px">al contar: ${fmtN(f[5])}</div>`:''}</td><td>${f[4]?fmtN(f[6]):'—'}</td>
         <td class="${f[4]&&f[7]<0?'neg':f[4]&&f[7]>0?'pos':''}">${f[4]?(f[7]>0?'+':'')+fmtN(f[7]):'—'}</td>
         <td class="${f[4]&&dv<0?'neg':f[4]&&dv>0?'pos':''}">${f[4]?fmt$(dv):'<span class="muted">'+fmt$(f[5]*f[8])+' sin verificar</span>'}</td>
         <td>${fFecha(f[9])}</td><td class="l" style="font-size:12px">${esc(f[10]||'')}</td></tr>`; }).join('')
@@ -1435,7 +1436,7 @@ async function detallePanel(codLab){
     const f = await api('diferencias', l.inv.id);
     const cont = f.filter(x=>x.contado), conD = cont.filter(x=>x.dif!==0).sort((a,b)=>Math.abs(b.dif*b.precio)-Math.abs(a.dif*a.precio));
     const noc = f.filter(x=>!x.contado && x.sis>0).sort((a,b)=>b.sis*b.precio-a.sis*a.precio);
-    const fila = x => `<tr><td>${x.cod?`<div class="thumb" data-foto="${esc(x.cod)}">📦</div>`:''}</td><td class="l">${esc(x.desc)} <span class="muted">${esc(x.cod||x.barra)}</span>${x.cod?` <a href="#" onclick="verHistorial('${esc(x.cod)}');return false">📈</a>`:''}</td><td>${fmtN(x.sis)}</td><td>${fmtN(x.fis)}</td>
+    const fila = x => `<tr><td>${x.cod?`<div class="thumb" data-foto="${esc(x.cod)}">📦</div>`:''}</td><td class="l">${esc(x.desc)} <span class="muted">${esc(x.cod||x.barra)}</span>${x.cod?` <a href="#" onclick="verHistorial('${esc(x.cod)}');return false">📈</a>`:''}</td><td>${fmtN(x.hoy!=null?x.hoy:x.sis)}${x.contado&&x.hoy!=null&&x.hoy!==x.sis?`<div class="muted" style="font-size:12px">al contar: ${fmtN(x.sis)}</div>`:''}</td><td>${fmtN(x.fis)}</td>
       <td class="${x.dif<0?'neg':x.dif>0?'pos':''}">${x.dif>0?'+':''}${fmtN(x.dif)}</td><td class="${x.dif<0?'neg':x.dif>0?'pos':''}">${fmt$(x.dif*x.precio)}</td></tr>`;
     const head = '<tr><th>Foto</th><th>Producto</th><th>Sistema</th><th>Físico</th><th>Dif.</th><th>Dif. $</th></tr>';
     b.innerHTML = `<div class="fila"><b style="flex:4;font-size:18px">${esc(l.codLab)} ${esc(l.lab)} <span class="est ${l.estado==='Cerrado'?'c':'e'}">${l.estado}</span></b><button class="rojo" style="flex:0 0 52px" onclick="cerrarHistorial()">✕</button></div>
@@ -1466,7 +1467,8 @@ function exportarPanel(){
   let data, hoja;
   if (S.pnTab === 'prods') {
     hoja = 'Productos';
-    data = prodsVisibles().map(f => ({'Cód. Lab':f[0], Laboratorio:f[1], Cod:f[2], Producto:f[3], Estado:f[4]?'Contado':'No contado', 'Stock sistema':f[5],
+    data = prodsVisibles().map(f => ({'Cód. Lab':f[0], Laboratorio:f[1], Cod:f[2], Producto:f[3], Estado:f[4]?'Contado':'No contado',
+      'Stock sistema hoy': f[12]!=null?f[12]:f[5], 'Stock sistema al contar':f[5],
       'Conteo físico':f[4]?f[6]:'', Diferencia:f[4]?f[7]:'', 'Precio lista':f[8], 'Dif. valorizada':f[4]?f[7]*f[8]:'', 'Sin verificar $':f[4]?'':f[5]*f[8],
       'Último conteo': f[9]?new Date(f[9]).toLocaleString('es-CL'):'', Lugares:f[10]||''}));
   } else {
