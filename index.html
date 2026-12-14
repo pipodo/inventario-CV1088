@@ -146,6 +146,7 @@
   <div class="fila"><button class="sec" onclick="verPlano()">🗺️ Plano</button>
     <button class="sec" id="btn-operarios" style="display:none" onclick="verOperarios()">👥 Operarios</button>
     <button class="sec" id="btn-panel" style="display:none" onclick="verPanel()">🖥️ Panel general</button>
+    <button class="sec" id="btn-qr" style="display:none" onclick="dialogoQR()">🏷️ QR de lugares</button>
     <button class="sec" onclick="salir()">🚪 Salir</button></div>
   <p class="muted" id="versiones" style="text-align:center"></p>
 </section>
@@ -156,6 +157,7 @@
     <div class="fila">
       <div style="flex:3"><div class="muted">📍 Mueble donde estás contando</div><b id="lugar-txt" style="font-size:18px">— elige el mueble —</b></div>
       <button class="sec" style="flex:1" onclick="elegirLugar()">Cambiar mueble</button>
+      <button class="sec" style="flex:0 0 56px" onclick="escanearLugar()" title="Escanear QR del mueble">📷</button>
       <button class="sec" style="flex:0 0 56px" onclick="verPlano()" title="Plano">🗺️</button>
     </div>
     <div id="lugar-sel"></div>
@@ -295,7 +297,7 @@
 <script>
 // Si alojas este mismo archivo fuera de Google (Netlify, GitHub Pages) para tener cámara en vivo,
 // puedes dejar aquí la URL /exec o escribirla en la pantalla de configuración.
-const APP_VERSION = '2026-12-05t';
+const APP_VERSION = '2026-12-05u';
 const API_URL_DEFAULT = 'https://script.google.com/macros/s/AKfycbw7Y3pu2TLYSuIE4_YFzgK6nmKO8RQVVMMq1TaYM-UpfzIM_kQZsyVJPFv2mkEYvS952Q/exec';
 
 // ======================= ESTADO =======================
@@ -431,6 +433,8 @@ async function init(){
   avisoMudanza();
   // acceso directo al panel: .../#panel o panel.html
   if (/panel/i.test(location.hash)) { S.irPanel = true; history.replaceState(null, '', location.pathname); }
+  // QR de un mueble leído con la cámara del teléfono: .../?lugar=NOMBRE
+  { const l = new URLSearchParams(location.search).get('lugar'); if (l) { S.lugarURL = l; history.replaceState(null, '', location.pathname); } }
   await elegirServidor();
   S.rapido = LS.get('rapido', false); S.ciego = LS.get('ciego', true);
   $('t-rapido').checked = S.rapido; $('t-ciego').checked = S.ciego;
@@ -465,6 +469,8 @@ async function irInicio(abrirId){
   header('INVENTARIO POR LABORATORIO', '👤 '+S.user.nombre+(S.user.rol==='admin'?' (admin)':'')+(S.user.qf?' · QF':''));
   $('btn-operarios').style.display = S.user.rol === 'admin' ? '' : 'none';
   $('btn-ajuste').style.display = (S.user.qf || S.user.rol === 'admin') ? '' : 'none';
+  $('btn-qr').style.display = (S.user.qf || S.user.rol === 'admin') ? '' : 'none';
+  if (S.lugarURL) { const l = S.lugarURL; S.lugarURL = null; setTimeout(() => verLugar(l), 300); }
   $('btn-panel').style.display = puedePanel() ? '' : 'none';
   document.body.classList.remove('ancho');
   if (S.irPanel && puedePanel()) { S.irPanel = false; return verPanel(); }
@@ -770,6 +776,92 @@ async function reabrir(id){
 }
 
 // ======================= LUGARES (planograma) =======================
+// QR de cada mueble: contiene la dirección de la app con ?lugar=NOMBRE. Leído dentro de la app (cámara de
+// conteo) cambia el mueble donde se cuenta; leído con la cámara del teléfono abre la app y muestra qué hay ahí.
+const URL_LUGAR = l => URL_NUEVA + '?lugar=' + encodeURIComponent(l);
+function lugarDeQR(txt){
+  const t = String(txt || '');
+  let m = /[?&]lugar=([^&#]+)/i.exec(t);
+  if (m) { try { return decodeURIComponent(m[1].replace(/\+/g, ' ')).trim(); } catch(e){ return m[1]; } }
+  m = /^LUGAR:(.+)$/i.exec(t.trim());
+  return m ? m[1].trim() : null;
+}
+function usarLugarQR(l){
+  if (!S.inv) { verLugar(l); return; }
+  const x = (S.lugares||[]).find(z => z.lugar.trim().toLowerCase() === l.toLowerCase());
+  if (!x) { beep(false); toast('Ese QR es de un lugar que no está en el planograma: ' + l, 5000); resumeCam(); return; }
+  beep(true); setLugar(x.lugar); resumeCam();
+}
+async function escanearLugar(){
+  toast('Apunta al QR pegado en el mueble', 3000);
+  if (!S.camOn) await startCam();
+}
+// Qué hay en un mueble (QR leído fuera del conteo)
+async function verLugar(l){
+  if (!sesionValida()) { S.lugarURL = l; return; }
+  $('hist-modal').style.display = 'block';
+  $('hist-body').innerHTML = '<p class="muted">Buscando productos de ' + esc(l) + '…</p>';
+  let d;
+  try { d = await api('productosLugar', l); } catch(e){ $('hist-body').innerHTML = '<p class="badge no">' + esc(e.message) + '</p>'; return; }
+  const u = d.productos.reduce((a, x) => a + x.cant, 0);
+  $('hist-body').innerHTML = `<div class="fila"><b style="flex:4;font-size:18px">📍 ${esc(d.lugar)}</b><button class="rojo" style="flex:0 0 52px" onclick="cerrarHistorial()">✕</button></div>
+    <div class="muted">${esc(d.zona || '')}${d.existe ? '' : ' · ⚠️ no está en el planograma'} · ${esc(d.ciclo)}: ${fmtN(d.productos.length)} productos contados aquí · ${fmtN(u)} u</div>
+    <button class="full" style="margin:10px 0" onclick="contarEnLugar(decodeURIComponent('${encodeURIComponent(d.lugar)}'))">📦 Contar en este mueble</button>
+    ${d.productos.length ? `<div style="max-height:60vh;overflow:auto"><table class="ptab"><tr><th>Foto</th><th>Producto</th><th>Lab</th><th>Contado aquí</th><th>Último</th></tr>
+      ${d.productos.map(x => `<tr><td>${x.cod?`<div class="thumb" data-foto="${esc(x.cod)}">📦</div>`:''}</td><td class="l">${esc(x.desc)} <span class="muted">${esc(x.cod||x.barra)}</span></td>
+        <td style="font-size:12px">${esc(x.codLab)} ${esc(x.lab)}</td><td><b>${fmtN(x.cant)}</b></td><td style="font-size:12px">${x.ult?new Date(x.ult).toLocaleDateString('es-CL'):''}<br>${esc(x.quien)}</td></tr>`).join('')}</table></div>`
+      : '<p class="muted">Aún no se ha contado nada en este mueble en el ciclo actual.</p>'}`;
+  observarFotos('#hist-body');
+}
+async function contarEnLugar(l){
+  cerrarHistorial();
+  await abrir('GENERAL');
+  const x = (S.lugares||[]).find(z => z.lugar.trim().toLowerCase() === l.toLowerCase());
+  if (x) setLugar(x.lugar); else toast('Ese mueble no está en el planograma: elígelo de la lista', 4000);
+}
+// Etiquetas QR para imprimir: QR de 5 x 5 cm con el nombre del mueble abajo, hoja carta (12 por hoja)
+async function cargarQRLib(){
+  if (window.qrcode) return window.qrcode;
+  await new Promise((ok, err) => { const sc = document.createElement('script');
+    sc.src = 'https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js';
+    sc.onload = ok; sc.onerror = () => err(new Error('No pude cargar el generador de QR (revisa la conexión)')); document.head.appendChild(sc); });
+  return window.qrcode;
+}
+async function dialogoQR(){
+  let L;
+  try { L = await api('lugares'); } catch(e){ return toast('Error: ' + e.message, 4000); }
+  S.qrLugares = L;
+  const zonas = [...new Set(L.map(x => x.zona || 'Otros'))];
+  $('hist-modal').style.display = 'block';
+  $('hist-body').innerHTML = `<div class="fila"><b style="flex:4;font-size:18px">🏷️ QR de lugares (planograma)</b><button class="rojo" style="flex:0 0 52px" onclick="cerrarHistorial()">✕</button></div>
+    <p class="muted" style="font-size:13px">Una etiqueta por mueble (${L.length}). Pégala visible en el mueble. Al contar, escanéala y la app cambia el lugar sola. Con la cámara del teléfono abre la app y muestra qué hay en ese mueble.</p>
+    <div class="lista" style="max-height:45vh;overflow:auto">${zonas.map((z, i) => `<label class="res" style="display:flex;gap:10px;align-items:center"><input type="checkbox" class="qr-z" value="${i}" checked style="width:22px;height:22px"> <b>${esc(z)}</b> <span class="muted">${L.filter(x => (x.zona||'Otros') === z).length} muebles</span></label>`).join('')}</div>
+    <button class="full" style="margin-top:10px" onclick="imprimirQR()">🖨️ Generar etiquetas para imprimir</button>`;
+  S.qrZonas = zonas;
+}
+async function imprimirQR(){
+  const sel = [...document.querySelectorAll('.qr-z:checked')].map(e => S.qrZonas[+e.value]);
+  const L = S.qrLugares.filter(x => sel.includes(x.zona || 'Otros'));
+  if (!L.length) return toast('Elige al menos una zona');
+  const w = window.open('', '_blank');
+  if (!w) return toast('El navegador bloqueó la ventana: permite ventanas emergentes', 5000);
+  w.document.write('<p style="font-family:sans-serif">Generando etiquetas…</p>');
+  let qr;
+  try { qr = await cargarQRLib(); } catch(e){ w.close(); return toast(e.message, 5000); }
+  const svg = t => { const q = qr(0, 'M'); q.addData(unescape(encodeURIComponent(t))); q.make(); return q.createSvgTag({cellSize: 4, margin: 4, scalable: true}); };
+  const et = L.map(x => `<div class="et"><div class="q">${svg(URL_LUGAR(x.lugar))}</div><div class="n">${esc(x.lugar)}</div></div>`).join('');
+  w.document.open();
+  w.document.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>QR lugares FCV1088</title><style>
+    @page{size:letter;margin:12mm 13mm} body{margin:0;font-family:Arial,Helvetica,sans-serif}
+    .g{display:grid;grid-template-columns:repeat(3,63mm);grid-auto-rows:64.5mm;justify-content:center}
+    .et{border:1px dashed #bbb;box-sizing:border-box;display:flex;flex-direction:column;align-items:center;overflow:hidden;break-inside:avoid;page-break-inside:avoid}
+    .q{width:50mm;height:50mm;margin-top:2.5mm}.q svg{width:100%;height:100%;display:block}
+    .n{font-weight:bold;font-size:10.5pt;text-align:center;padding:1.5mm 2.5mm 0;line-height:1.15}
+    .bar{padding:8px;font-size:14px}@media print{.bar{display:none}}</style></head><body>
+    <div class="bar">${L.length} etiquetas · <button onclick="print()">🖨️ Imprimir</button> — hoja carta, escala 100% ("tamaño real"), recorta por la línea punteada</div>
+    <div class="g">${et}</div></body></html>`);
+  w.document.close();
+}
 const zonaDe = l => ((S.lugares||[]).find(x => x.lugar === l) || {}).zona || '';
 function renderLugar(abrirSel){
   $('lugar-txt').textContent = S.lugar ? (zonaDe(S.lugar) ? zonaDe(S.lugar)+' · ' : '') + S.lugar : '— elige el mueble —';
@@ -785,7 +877,8 @@ function elegirLugar(zona){
         <div class="fila" style="margin-top:8px"><input id="nl-lugar" placeholder="Nombre del mueble"><input id="nl-zona" placeholder="Zona" value="${esc(z||'')}"></div>
         <button class="sec full" onclick="nuevoLugar()">Agregar y usar</button></details>`;
   if (!zona) {
-    $('lugar-sel').innerHTML = `<p style="margin:10px 0 6px"><b>¿Dónde estás contando?</b> Elige la zona:</p>
+    $('lugar-sel').innerHTML = `<p style="margin:10px 0 6px"><b>¿Dónde estás contando?</b> Escanea el QR del mueble o elige la zona:</p>
+      <button class="full" style="margin-bottom:8px" onclick="escanearLugar()">📷 Escanear QR del mueble</button>
       ${S.lugar?`<button class="full" onclick="setLugar(${enc(S.lugar)})">✔ Seguir en ${esc(S.lugar)}</button>`:''}
       <div class="tiles">${zonas.map(g => `<button class="sec" style="padding:12px 6px" onclick="elegirLugar(${enc(g.z)})">${esc(g.z)}<div class="muted">${g.ls.length} muebles</div></button>`).join('')}</div>
       ${nuevo('')}`;
@@ -855,6 +948,8 @@ function resolver(c, escaner){
 async function procesar(raw, desdeEscaner){
   const c = String(raw||'').trim(); $('codigo').value = '';
   if (!c) return;
+  const lq = lugarDeQR(c);                    // QR de un mueble: cambia el lugar, no es un producto
+  if (lq !== null) return usarLugarQR(lq);
   S.origen = desdeEscaner ? 'camara' : 'teclado';
   if (document.activeElement && TACTIL && desdeEscaner) document.activeElement.blur();   // cierra el teclado si estaba abierto
   const r = resolver(c, desdeEscaner || c.length >= 8);
@@ -1057,7 +1152,7 @@ function renderTodo(soloDatos){
 
 // ======================= CÁMARA =======================
 const FORMATOS = () => { const F = Html5QrcodeSupportedFormats;
-  return [F.EAN_13, F.EAN_8, F.UPC_A, F.UPC_E, F.CODE_128]; };
+  return [F.EAN_13, F.EAN_8, F.UPC_A, F.UPC_E, F.CODE_128, F.QR_CODE]; };
 async function toggleCam(){ S.camOn ? stopCam() : startCam(); }
 async function startCam(){
   try {
