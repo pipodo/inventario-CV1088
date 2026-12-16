@@ -138,7 +138,8 @@
     <div id="infobase" class="muted"></div>
     <div id="inforesp" class="muted"></div>
     <button class="sec full" id="btn-ajuste" style="display:none" onclick="verAjustes()">🧾 Ajuste Alta/Baja (PDF de hurto, deterioro…)</button>
-    <input type="file" id="archivo" accept=".xls,.xlsx,.pdf,application/pdf,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" style="display:none" onchange="leerArchivo(this)">
+    <button class="sec full" id="btn-ig" style="display:none" onclick="verInvGeneral()">📋 Inventario general (CSV "Diferencia de inventario")</button>
+    <input type="file" id="archivo" accept=".xls,.xlsx,.pdf,.csv,text/csv,application/pdf,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" style="display:none" onchange="leerArchivo(this)">
     <div id="preview"></div>
   </div>
   <h3>Cerrados</h3>
@@ -224,6 +225,7 @@
     <div style="flex:2;min-width:220px"><div class="muted">Ciclo de inventario</div><select id="pn-sel" onchange="S.pnCiclo=this.value;S.pnProd=null;cargarPanel()" style="font-size:16px;padding:8px;width:100%"></select></div>
     <button class="sec" style="flex:1;min-width:160px" onclick="verCiclosAnteriores()">📚 Inventarios anteriores</button>
     <button class="sec" style="flex:1;min-width:160px" onclick="verAjustes()">🧾 Ajustes alta/baja</button>
+    <button class="sec" style="flex:1;min-width:160px" onclick="verInvGeneral()">📋 Inventario general</button>
     <button class="rojo" id="pn-nuevo" style="flex:1;min-width:200px;display:none" onclick="dialogoNuevoCiclo()">🔁 Cerrar ciclo y empezar reconteo</button>
   </div>
   <div id="pn-aviso"></div>
@@ -297,7 +299,7 @@
 <script>
 // Si alojas este mismo archivo fuera de Google (Netlify, GitHub Pages) para tener cámara en vivo,
 // puedes dejar aquí la URL /exec o escribirla en la pantalla de configuración.
-const APP_VERSION = '2026-12-05u';
+const APP_VERSION = '2026-12-05v';
 const API_URL_DEFAULT = 'https://script.google.com/macros/s/AKfycbw7Y3pu2TLYSuIE4_YFzgK6nmKO8RQVVMMq1TaYM-UpfzIM_kQZsyVJPFv2mkEYvS952Q/exec';
 
 // ======================= ESTADO =======================
@@ -470,6 +472,7 @@ async function irInicio(abrirId){
   $('btn-operarios').style.display = S.user.rol === 'admin' ? '' : 'none';
   $('btn-ajuste').style.display = (S.user.qf || S.user.rol === 'admin') ? '' : 'none';
   $('btn-qr').style.display = (S.user.qf || S.user.rol === 'admin') ? '' : 'none';
+  $('btn-ig').style.display = S.user.rol === 'admin' ? '' : 'none';
   if (S.lugarURL) { const l = S.lugarURL; S.lugarURL = null; setTimeout(() => verLugar(l), 300); }
   $('btn-panel').style.display = puedePanel() ? '' : 'none';
   document.body.classList.remove('ancho');
@@ -589,6 +592,7 @@ function parseControlados(rows){
 function leerArchivo(input){
   const f = input.files[0]; if(!f) return;
   if (f.type === 'application/pdf' || /\.pdf$/i.test(f.name)) { input.value = ''; return leerAjustePDF(f); }
+  if (/\.csv$/i.test(f.name) || f.type === 'text/csv') { input.value = ''; return leerInvGeneral(f); }
   const rd = new FileReader();
   rd.onload = e => {
     try {
@@ -1668,6 +1672,100 @@ async function verAjustes(){
         <td class="neg">${a.bajas?'−'+fmtN(a.bajas):'—'}</td><td class="pos">${a.altas?'+'+fmtN(a.altas):'—'}</td>
         <td class="l" style="font-size:12px">${Object.keys(a.motivos).map(k => esc(k)+' '+fmtN(a.motivos[k])).join(' · ')}</td>
         <td style="font-size:12px">${esc(a.cargado)}<br>${esc(a.por)}</td></tr>`).join('')}</table>` : '<p class="muted">Aún no se carga ningún ajuste.</p>'}`;
+}
+
+// ======================= INVENTARIO GENERAL (CSV "Diferencia de inventario estándar") =======================
+// Solo administrador. Cierra el ciclo actual, abre "Inventario general dd-mm-aaaa" y deja el físico (INV) como stock.
+function parseInvGeneral(txt){
+  const L = txt.split(/\r?\n/);
+  if (!/DIFERENCIA DE INVENTARIO/i.test(L.slice(0, 3).join(' '))) return null;
+  const fm = /FECHA_INVENTARIO\s*:?\s*;\s*(\d{1,2})\/(\d{1,2})\/(\d{4})/i.exec(txt);
+  const suc = (/SUCURSAL\s*:?\s*;\s*([^;\r\n]+)/i.exec(txt) || [])[1] || '';
+  const num = v => Number(String(v || '').trim().replace(/\./g, '').replace(',', '.'));
+  const lineas = [];
+  let magistrales = 0;
+  L.forEach(l => {
+    const c = l.split(';');
+    if (c.length < 9 || !/^\s*\d+\s*$/.test(c[0])) return;
+    const desc = c[1].trim();
+    if (/^REC\.MAGISTRAL/i.test(desc)) { magistrales++; return; }
+    const x = {cod: c[0].trim(), desc, inv: num(c[2]), teo: num(c[3]), dif: num(c[4]), precio: num(c[8])};
+    if ([x.inv, x.teo, x.dif].some(isNaN)) return;
+    lineas.push(x);
+  });
+  return {fecha: fm ? `${fm[3]}-${fm[2].padStart(2,'0')}-${fm[1].padStart(2,'0')}` : '', sucursal: suc.trim(), lineas, magistrales};
+}
+async function leerInvGeneral(f){
+  if (!S.user || S.user.rol !== 'admin') return toast('Solo un administrador puede cargar el inventario general', 4000);
+  try {
+    const buf = await f.arrayBuffer();
+    let txt = new TextDecoder('utf-8').decode(buf);
+    if (txt.includes('\uFFFD')) txt = new TextDecoder('windows-1252').decode(buf);
+    const ig = parseInvGeneral(txt);
+    if (!ig) return toast('Este CSV no es el informe "Diferencia de inventario estándar"', 5000);
+    if (!ig.lineas.length) return toast('No encontré productos en el archivo', 5000);
+    S.igPend = ig; mostrarInvGeneral(f.name);
+  } catch(e){ toast('No pude leer el archivo: ' + e.message, 6000); }
+}
+function mostrarInvGeneral(nombre){
+  const ig = S.igPend, falt = ig.lineas.filter(x => x.dif < 0), sobr = ig.lineas.filter(x => x.dif > 0);
+  const su = a => a.reduce((t, x) => t + x.dif, 0), sv = a => a.reduce((t, x) => t + x.dif * x.precio, 0);
+  const top = ig.lineas.slice().sort((a, b) => Math.abs(b.dif * b.precio) - Math.abs(a.dif * a.precio)).slice(0, 15);
+  const c = (S.panel && S.panel.ciclo) || {};
+  $('hist-modal').style.display = 'block';
+  $('hist-body').innerHTML = `<div class="fila"><b style="flex:4;font-size:18px">📋 Inventario general ${ig.fecha ? ig.fecha.split('-').reverse().join('-') : '¿fecha?'}</b><button class="rojo" style="flex:0 0 52px" onclick="cerrarHistorial()">✕</button></div>
+    <div class="muted">${esc(nombre)} · Sucursal ${esc(ig.sucursal)} · ${fmtN(ig.lineas.length)} productos con diferencia${ig.magistrales ? ` (sin ${ig.magistrales} recetas magistrales)` : ''}</div>
+    <div class="kpis" style="margin:8px 0;grid-template-columns:repeat(3,1fr)">
+      <div class="tile"><span class="muted">Faltantes</span><b class="neg">${fmtN(falt.length)} prod · ${fmtN(su(falt))} u</b><span class="neg">${fmt$(sv(falt))}</span></div>
+      <div class="tile"><span class="muted">Sobrantes</span><b class="pos">${fmtN(sobr.length)} prod · +${fmtN(su(sobr))} u</b><span class="pos">${fmt$(sv(sobr))}</span></div>
+      <div class="tile"><span class="muted">Neto</span><b>${fmt$(sv(falt) + sv(sobr))}</b></div></div>
+    ${ig.sucursal && !/1088/.test(ig.sucursal) ? `<p class="badge warn">⚠️ El archivo es de la sucursal ${esc(ig.sucursal)}, no de la 1088.</p>` : ''}
+    <h3 style="margin:10px 0 4px">Mayores diferencias en $</h3>
+    <div style="max-height:30vh;overflow:auto"><table class="ptab"><tr><th>Producto</th><th>Físico</th><th>Teórico</th><th>Dif.</th><th>Dif. $</th></tr>
+      ${top.map(x => `<tr><td class="l">${esc(x.desc)} <span class="muted">${esc(x.cod)}</span></td><td>${fmtN(x.inv)}</td><td>${fmtN(x.teo)}</td>
+        <td class="${x.dif<0?'neg':'pos'}">${x.dif>0?'+':''}${fmtN(x.dif)}</td><td class="${x.dif<0?'neg':'pos'}">${fmt$(x.dif*x.precio)}</td></tr>`).join('')}</table></div>
+    <p style="margin-top:10px"><b>Al cargarlo:</b></p>
+    <ul style="margin-top:0"><li>Se cierra el ciclo <b>${esc(c.nombre || 'actual')}</b>: queda guardado en 📚 Inventarios anteriores, con su hoja.</li>
+      <li>Empieza el ciclo <b>Inventario general ${ig.fecha ? ig.fecha.split('-').reverse().join('-') : ''}</b> en 0%: los reconteos parten de este nuevo stock.</li>
+      <li>El stock sistema de la app de estos ${fmtN(ig.lineas.length)} productos pasa a ser su <b>físico</b> del inventario. Los que no aparecen no tenían diferencia y quedan igual.</li>
+      <li>Todo queda en la hoja <b>InventarioGeneral</b>. Controlados (QF) no se tocan.</li></ul>
+    <label class="muted" style="display:block">Para confirmar escribe CERRAR</label><input id="ig-ok" placeholder="CERRAR" autocomplete="off">
+    <button class="rojo full" style="margin-top:10px" id="ig-btn" ${ig.fecha ? '' : 'disabled'} onclick="aplicarInvGeneral()">Cargar inventario general y empezar el nuevo ciclo</button>
+    <button class="sec full" style="margin-top:8px" onclick="cerrarHistorial()">Cancelar</button>`;
+}
+async function aplicarInvGeneral(){
+  if ($('ig-ok').value.trim().toUpperCase() !== 'CERRAR') return toast('Escribe CERRAR para confirmar', 3000);
+  const ig = S.igPend; if (!ig) return;
+  const b = $('ig-btn'); b.disabled = true; b.textContent = 'Cerrando ciclo y cargando el nuevo stock… (puede tardar 1–2 min)';
+  try {
+    const x = await api('inventarioGeneral', {fecha: ig.fecha, lineas: ig.lineas});
+    S.igPend = null; beep(true);
+    $('hist-body').innerHTML = `<div class="fila"><b style="flex:4;font-size:18px">✅ Inventario general ${esc(x.fecha)} cargado</b><button class="rojo" style="flex:0 0 52px" onclick="cerrarInvGeneral()">✕</button></div>
+      <p>Ciclo <b>${esc(x.anterior.nombre)}</b> cerrado (<a href="${esc(x.hojaCiclo)}" target="_blank">ver hoja</a>). Ahora estás en <b>${esc(x.ciclo.nombre)}</b>, en 0%.</p>
+      <p>${fmtN(x.aplicados)} de ${fmtN(x.n)} productos quedaron con su físico como stock de la app${x.noEnc ? ` · ${fmtN(x.noEnc)} no están en el maestro cargado (entran con el próximo maestro)` : ''}.</p>
+      <p class="muted" style="font-size:13px">Faltantes ${fmtN(x.fu)} u (${fmt$(x.fv)}) · Sobrantes +${fmtN(x.su)} u (${fmt$(x.sv)}) · Neto ${fmt$(x.fv + x.sv)}. Detalle en la hoja InventarioGeneral.</p>
+      <p class="muted" style="font-size:13px">Si subes un maestro descargado hasta el ${esc(x.fecha)} (antes del ajuste del sistema), la app vuelve a dejar el físico del inventario. Los maestros posteriores ya traen el ajuste.</p>
+      <button class="full" onclick="cerrarInvGeneral()">Listo</button>`;
+  } catch(e){ beep(false); b.disabled = false; b.textContent = 'Cargar inventario general y empezar el nuevo ciclo'; toast('No se cargó: ' + e.message, 7000); }
+}
+async function cerrarInvGeneral(){
+  cerrarHistorial();
+  if ($('v-panel').classList.contains('on')) { S.pnProd = null; S.pnCiclo = null; await cargarPanel(true); }
+  else if (typeof cargarResumen === 'function') cargarResumen();
+}
+async function verInvGeneral(){
+  if (!S.user || S.user.rol !== 'admin') return toast('Solo un administrador', 3000);
+  $('hist-modal').style.display = 'block';
+  $('hist-body').innerHTML = '<p class="muted">Cargando…</p>';
+  let L = [];
+  try { L = await api('inventariosGenerales'); } catch(e){ $('hist-body').innerHTML = '<p class="badge no">' + esc(e.message) + '</p>'; return; }
+  $('hist-body').innerHTML = `<div class="fila"><b style="flex:4;font-size:18px">📋 Inventario general</b><button class="rojo" style="flex:0 0 52px" onclick="cerrarHistorial()">✕</button></div>
+    <p class="muted" style="font-size:13px">Sube el CSV "Diferencia de inventario estándar" del inventario general. El físico pasa a ser el stock de la app y empieza un ciclo nuevo de reconteo.</p>
+    <button class="full" onclick="$('archivo').click()">📄 Cargar CSV del inventario general</button>
+    <h3 style="margin:14px 0 6px">Inventarios generales cargados</h3>
+    ${L.length ? `<table class="ptab"><tr><th>Fecha</th><th>Productos</th><th>Faltantes</th><th>Sobrantes</th><th>Neto</th><th>Cargado</th></tr>
+      ${L.map(a => `<tr><td><b>${esc(a.fecha)}</b></td><td>${fmtN(a.n)}</td><td class="neg">${fmtN(a.fu)} u<br>${fmt$(a.fv)}</td><td class="pos">+${fmtN(a.su)} u<br>${fmt$(a.sv)}</td>
+        <td>${fmt$(a.fv + a.sv)}</td><td style="font-size:12px">${esc(a.cargado)}<br>${esc(a.por)}</td></tr>`).join('')}</table>` : '<p class="muted">Aún no se carga ninguno.</p>'}`;
 }
 
 // ======================= RECONTEO (confirmado con escaneo) =======================
